@@ -1,0 +1,48 @@
+# Spare Blocks
+
+A puzzle game about rolling a block around a board and standing it in a goal hole. The block is also the player's resource: it can be grown, cut and sacrificed.
+
+## Language
+
+**Cube**:
+The one-by-one-by-one unit that every **Block** is made of.
+
+**Block**:
+The piece the player controls, made of one or more **Cubes** in a straight line.
+_Avoid_: Player, piece
+
+**Loose cube**:
+A **Cube** on the board that is not part of the **Block**, whether the level placed it there or a blade cut it off.
+_Avoid_: Sticky cube, pink cube
+
+**Spare**:
+A **Block** held in reserve, not counting the one in play.
+_Avoid_: Life, blocks left
+
+**Floor**:
+One storey of a level: a flat grid of tiles. Never the surface of a tile.
+_Avoid_: Layer, storey, board
+
+**Plain tile**:
+A tile the **Block** can rest on that has no special behaviour.
+_Avoid_: Floor, ground
+
+**Elevation**:
+How far a tile's surface sits above or below the main surface of its **Floor**, counted in **Cubes**. Zero is flush.
+_Avoid_: Height, depth, level
+
+**Pit**:
+A **Plain tile** whose **Elevation** is below zero.
+_Avoid_: Hole (that is the goal)
+
+**Raised tile**:
+A **Plain tile** whose **Elevation** is above zero. It is an obstacle.
+_Avoid_: Wall, step
+
+**Core level**:
+A level that ships with the game.
+_Avoid_: Default level, built-in level
+
+**Published level**:
+A level made available to players separately from the game, without a new release of it.
+_Avoid_: Remote level, uploaded level
