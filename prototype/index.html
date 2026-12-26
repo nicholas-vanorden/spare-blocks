@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Spare Blocks prototype</title>
+<meta name="claude:search" content="A playable 3D block-rolling puzzle game prototype with six short levels. The player rolls a red block across cream tiles on a yellow field, sacrifices blocks to fill pits, grows them with sticky cubes, cuts them on blades and stands the right length on the goal hole. Similar to grid rolling puzzles and sokoban-style games.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;800&display=swap">
+<style>
+:root{color-scheme:light;--bg:#f6b93b;--ink:#2a1430;--red:#d3224a;--cream:#fff3d6}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.4 Rubik,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button{font:inherit;color:inherit;border:0;border-radius:10px;min-height:44px;min-width:44px;padding:0 14px;background:var(--cream);cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+button:hover{background:#fff}[hidden]{display:none!important}
+header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;padding:12px 16px 0}
+h1{font-size:26px;font-weight:800;line-height:1.05;margin:0}
+nav{display:flex;gap:6px}nav button{padding:0;font-weight:800}
+nav button[aria-current]{background:var(--ink);color:var(--cream)}nav .ok:not([aria-current]){background:var(--red);color:#fff}
+#info{padding:10px 16px 0;display:flex;gap:4px 24px;justify-content:space-between;align-items:flex-start}
+h2{font-size:18px;font-weight:800;margin:0}#tip{margin:0;max-width:60ch}
+#left{flex:none;text-align:right;font-variant-numeric:tabular-nums}#spare{display:flex;gap:5px;justify-content:flex-end;height:30px}
+#spare i{width:14px;height:28px;border-radius:4px;background:var(--red)}#spare i.off{background:none;border:2px solid #2a143066}
+main{flex:1;position:relative;min-height:0}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#end{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:var(--ink);color:var(--cream);padding:14px 18px;border-radius:14px;display:flex;gap:12px;align-items:center;width:max-content;max-width:calc(100% - 32px)}
+#end button{color:var(--ink);font-weight:800;flex:none}
+footer{padding:4px 16px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#msg{flex:1 1 220px;margin:0;min-height:1.4em}#swap{background:var(--red);color:#fff;font-weight:800}
+kbd{font:inherit;opacity:.65;margin-left:4px}
+@media(pointer:coarse){kbd{display:none}}@media(max-width:480px){header{padding-top:10px}h1{font-size:22px}nav{width:100%;justify-content:space-between}#msg{flex-basis:100%}footer button{flex:1;padding:0 8px}#tip{font-size:15px}}
+</style></head><body>
+<header><h1>Spare Blocks</h1><nav id="nav" aria-label="Levels"></nav></header>
+<div id="info"><div><h2 id="name"></h2><p id="tip"></p></div><div id="left"><div id="spare" role="img"></div><span id="count"></span></div></div>
+<main><canvas id="c" role="img" aria-label="Game board. Use the arrow keys to roll the block."></canvas><div id="end" hidden><span id="endt"></span><button id="next"></button></div></main>
+<footer><p id="msg" aria-live="polite">Loading the board…</p><button id="swap" hidden>Swap<kbd>E</kbd></button><button id="hint">Hint<kbd>H</kbd></button><button id="undo">Undo<kbd>Z</kbd></button><button id="reset">Restart<kbd>R</kbd></button></footer>
+<script type="module">
+import { parse, move, blocked } from './rules.js';
+import { solve } from './solver.js';
+import { LEVELS } from './levels.js';
+import { View } from './view.js';
+const $ = id => document.getElementById(id), HELP = 'Arrow keys or swipe to roll.';
+const WORD = { U: 'up', D: 'down', L: 'left', R: 'right' };
+let n = 0, lv, hist, path, busy = false, queue = [], epoch = 0, view, best = [];
+let done = new Set(); try { done = new Set(JSON.parse(localStorage.getItem('spare-blocks-done') || '[]')); } catch {}
+const cur = () => hist.at(-1), say = t => { $('msg').textContent = t; };
+
+function hud() {
+  const s = cur();
+  $('nav').innerHTML = LEVELS.map((l, i) => `<button data-i="${i}" class="${done.has(i) ? 'ok' : ''}" ${i === n ? 'aria-current="true"' : ''} aria-label="Level ${i + 1}, ${l.name}${done.has(i) ? ', solved' : ''}">${i + 1}</button>`).join('');
+  $('name').textContent = lv.name; $('tip').textContent = lv.tip;
+  $('spare').innerHTML = Array.from({ length: lv.blocks }, (_, i) => `<i class="${i < s.left ? '' : 'off'}"></i>`).join('');
+  $('spare').setAttribute('aria-label', `${s.left} of ${lv.blocks} blocks left`);
+  $('count').textContent = `${path.length} ${path.length === 1 ? 'move' : 'moves'}`;
+  $('swap').hidden = !s.alt.length;
+  $('end').hidden = s.status === 'play';
+  if (s.status === 'won') {
+    best[n] ??= solve(lv).path.length;
+    $('endt').textContent = path.length <= best[n] ? `Solved in ${path.length}, the fewest possible.` : `Solved in ${path.length}. It can be done in ${best[n]}.`;
+    $('next').textContent = n < LEVELS.length - 1 ? 'Next level' : 'Play again';
+  } else if (s.status === 'out') { $('endt').textContent = 'Out of blocks.'; $('next').textContent = 'Undo'; }
+}
+function load(i, moves = []) {
+  epoch++; busy = false; queue = []; n = i; lv = parse(LEVELS[i]); hist = [lv.initial]; path = [];
+  for (const d of moves) { const r = move(lv, cur(), d); if (!r) break; hist.push(r.state); path.push(d); }
+  view.load(lv); view.build(cur(), cur().status === 'won'); hud(); say(HELP);
+}
+async function go(d) {
+  if (busy) { if (queue.length < 2) queue.push(d); return; }
+  const s = cur(), e = epoch; if (s.status !== 'play') return;
+  const r = move(lv, s, d); busy = true;
+  if (!r) {
+    if (d !== 'swap') {
+      const why = blocked(lv, s, d);
+      say(why === 'blade' ? 'You can’t roll through a blade.' : why === 'ceiling' ? 'There’s no room to tip under the low ceiling.' : HELP);
+      await view.roll(s.b, d, .12); if (e !== epoch) return; view.build(s);
+    }
+  } else {
+    hist.push(r.state); path.push(d);
+    await view.play(s, r, d); if (e !== epoch) return;
+    const has = t => r.events.some(v => v.t === t);
+    if (r.state.status === 'won') { done.add(n); try { localStorage.setItem('spare-blocks-done', JSON.stringify([...done])); } catch {} }
+    say(has('lost') ? 'That one fell off the edge.' : has('sunk') ? 'The pit swallowed it.' : has('open') ? 'The gate is open.' : has('stick') ? `Stuck. Your block is now ${r.state.b.L} long.` : has('cut') ? 'Cut. Swap now if you want the other piece.' : HELP);
+    hud();
+  }
+  busy = false; if (queue.length) go(queue.shift());
+}
+function undo() {
+  if (hist.length < 2) return; epoch++; busy = false; queue = [];
+  hist.pop(); path.pop(); view.build(cur()); hud(); say(HELP);
+}
+function hint() {
+  if (busy || cur().status !== 'play') return;
+  const p = solve(lv, cur()).path;
+  if (p) return say(p[0] === 'swap' ? 'Swap to the other piece.' : `Roll ${WORD[p[0]]}. ${p.length === 1 ? 'That’s the last move.' : `${p.length} moves to go.`}`);
+  let k = 1; while (k < hist.length && !solve(lv, hist[hist.length - 1 - k]).path) k++;
+  say(`You can’t win from here. Undo ${k} ${k === 1 ? 'move' : 'moves'}.`);
+}
+const next = () => cur().status === 'out' ? undo() : load((n + 1) % LEVELS.length);
+
+function start(d) {
+  try { view = new View($('c')); } catch { say('This browser can’t show 3D graphics, so the game can’t start.'); return; }
+  const i = LEVELS[d?.n] ? d.n : 0; load(i, Array.isArray(d?.path) ? d.path : []);
+  new ResizeObserver(() => view.fit()).observe($('c'));
+  $('nav').onclick = e => { const b = e.target.closest('button'); if (b) load(+b.dataset.i); };
+  $('undo').onclick = undo; $('reset').onclick = () => load(n); $('hint').onclick = hint; $('swap').onclick = () => go('swap'); $('next').onclick = next;
+  const K = { ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R', w: 'U', s: 'D', a: 'L', d: 'R', e: 'swap' };
+  addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (K[k]) { e.preventDefault(); if (!e.repeat || !busy) go(K[k]); }
+    else if (k === 'z' || k === 'Backspace') undo(); else if (k === 'r') load(n); else if (k === 'h') hint();
+    else if (k === 'Enter' && !$('end').hidden && e.target.tagName !== 'BUTTON') next();
+  });
+  let p0; const c = $('c');
+  c.addEventListener('pointerdown', e => { p0 = [e.clientX, e.clientY]; try { c.setPointerCapture(e.pointerId); } catch {} });
+  c.addEventListener('pointercancel', () => { p0 = null; });
+  c.addEventListener('pointerup', e => {
+    if (!p0) return; const x = e.clientX - p0[0], y = e.clientY - p0[1]; p0 = null;
+    if (Math.hypot(x, y) > 24) go(Math.abs(x) > Math.abs(y) ? x > 0 ? 'R' : 'L' : y > 0 ? 'D' : 'U');
+  });
+  window.claude?.hot?.snapshot(() => ({ n, path }));
+}
+if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
+</script></body></html>
