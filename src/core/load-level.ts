@@ -146,9 +146,7 @@ function readTiles(reader: Reader, value: unknown, path: string): Omit<Floor, 'l
     const tile = readTile(reader, item, tilePath);
     if (!tile) return;
     const key = positionKey(tile.x, tile.y);
-    const other = pathByPosition.get(key);
-    if (other) return reader.fail(tilePath, `is in the same position as ${other} (x ${tile.x}, y ${tile.y})`);
-    pathByPosition.set(key, tilePath);
+    if (!claimPosition(reader, pathByPosition, tile, tilePath)) return;
     tiles.set(key, tile);
     if (tile.type === 'start') start = { x: tile.x, y: tile.y };
     width = Math.max(width, tile.x + 1);
@@ -158,6 +156,15 @@ function readTiles(reader: Reader, value: unknown, path: string): Omit<Floor, 'l
   if (starts !== 1) reader.fail(path, `must contain exactly one start tile, but has ${starts}`);
   if (goals !== 1) reader.fail(path, `must contain exactly one goal tile, but has ${goals}`);
   return start && { width, height, start, tiles };
+}
+
+/** Adds what is at `path` to `pathByPosition`, or an error if something in the same list is already there. */
+function claimPosition(reader: Reader, pathByPosition: Map<string, string>, { x, y }: Position, path: string): boolean {
+  const key = positionKey(x, y);
+  const other = pathByPosition.get(key);
+  if (other) reader.fail(path, `is in the same position as ${other} (x ${x}, y ${y})`);
+  else pathByPosition.set(key, path);
+  return other === undefined;
 }
 
 const canHoldLooseCube = (tile: Tile | undefined): boolean => tile?.type === 'plain';
@@ -183,11 +190,8 @@ function readLooseCubes(
     const y = reader.wholeNumber(cube.y, `${cubePath}.y`, 0);
     if (x === undefined || y === undefined) return;
 
-    const key = positionKey(x, y);
-    const other = pathByPosition.get(key);
-    if (other) return reader.fail(cubePath, `is in the same position as ${other} (x ${x}, y ${y})`);
-    pathByPosition.set(key, cubePath);
-    const tile = tiles?.get(key);
+    if (!claimPosition(reader, pathByPosition, { x, y }, cubePath)) return;
+    const tile = tiles?.get(positionKey(x, y));
     if (tiles && !canHoldLooseCube(tile))
       reader.fail(cubePath, `must be on a plain tile, but x ${x}, y ${y} is ${tile ? `a ${tile.type} tile` : 'empty space'}`);
     cubes.push({ x, y });

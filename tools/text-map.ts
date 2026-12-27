@@ -7,16 +7,16 @@ export type ConvertResult =
   | { readonly ok: true; readonly json: string }
   | { readonly ok: false; readonly errors: readonly string[] };
 
+const LOOSE_CUBE = 'c';
+
 /** The tile each map character stands for. Null is empty space. */
 const TILE_TYPES: ReadonlyMap<string, Tile['type'] | null> = new Map([
   ['.', null],
   ['#', 'plain'],
   ['S', 'start'],
   ['G', 'goal'],
-  ['c', 'plain'],
+  [LOOSE_CUBE, 'plain'],
 ]);
-
-const LOOSE_CUBE = 'c';
 
 const PROPERTY_KINDS: ReadonlyMap<string, 'text' | 'number'> = new Map([
   ['id', 'text'],

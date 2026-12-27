@@ -136,15 +136,14 @@ test('when blocks are left, the next one appears on the start', () => {
 });
 
 // The start is at 4, 4.
-test.each<[string, string, number, Position[], Block, Position[]]>([
-  ['at its right end', 'R', 2, [{ x: 7, y: 4 }], { x: 5, y: 4, orientation: 'x', length: 3 }, [{ x: 7, y: 4 }]],
-  ['at its left end', 'L', 2, [{ x: 1, y: 4 }], { x: 1, y: 4, orientation: 'x', length: 3 }, [{ x: 1, y: 4 }]],
-  ['at its bottom end', 'D', 2, [{ x: 4, y: 7 }], { x: 4, y: 5, orientation: 'y', length: 3 }, [{ x: 4, y: 7 }]],
-  ['at its top end', 'U', 2, [{ x: 4, y: 1 }], { x: 4, y: 1, orientation: 'y', length: 3 }, [{ x: 4, y: 1 }]],
+test.each<[string, string, Position[], Block, Position[]]>([
+  ['at its right end', 'R', [{ x: 7, y: 4 }], { x: 5, y: 4, orientation: 'x', length: 3 }, [{ x: 7, y: 4 }]],
+  ['at its left end', 'L', [{ x: 1, y: 4 }], { x: 1, y: 4, orientation: 'x', length: 3 }, [{ x: 1, y: 4 }]],
+  ['at its bottom end', 'D', [{ x: 4, y: 7 }], { x: 4, y: 5, orientation: 'y', length: 3 }, [{ x: 4, y: 7 }]],
+  ['at its top end', 'U', [{ x: 4, y: 1 }], { x: 4, y: 1, orientation: 'y', length: 3 }, [{ x: 4, y: 1 }]],
   [
     'at both ends',
     'RD',
-    2,
     [{ x: 4, y: 5 }, { x: 7, y: 5 }],
     { x: 4, y: 5, orientation: 'x', length: 4 },
     [{ x: 7, y: 5 }, { x: 4, y: 5 }],
@@ -152,13 +151,12 @@ test.each<[string, string, number, Position[], Block, Position[]]>([
   [
     'in a row, until none touch',
     'R',
-    2,
     [{ x: 7, y: 4 }, { x: 8, y: 4 }],
     { x: 5, y: 4, orientation: 'x', length: 4 },
     [{ x: 7, y: 4 }, { x: 8, y: 4 }],
   ],
-])('a lying block attaches loose cubes %s', (_, moves, startLength, looseCubes, block, attached) => {
-  const { state, events } = play(board({ startLength, looseCubes }), moves);
+])('a lying block attaches loose cubes %s', (_, moves, looseCubes, block, attached) => {
+  const { state, events } = play(board({ looseCubes }), moves);
   expect(state).toEqual({ block, blocksLeft: 1, looseCubes: [], status: 'playing' });
   expect(events).toEqual(attached.map((position) => ({ type: 'attached', position })));
 });
