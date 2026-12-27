@@ -4,6 +4,7 @@
   --ink: #2a1430;
   --red: #d3224a;
   --cream: #fff3d6;
+  --faint: #2a143066;
 }
 * {
   box-sizing: border-box;
@@ -43,4 +44,10 @@ button:hover {
 button:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
+}
+h2 {
+  outline: none; /* Only ever focused by the game, so there is nothing to press. */
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
 }

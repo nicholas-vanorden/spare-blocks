@@ -1,6 +1,9 @@
 import { readLevelIndex } from './core/level-index';
 import { loadLevel, type LoadResult } from './core/load-level';
 
+/** How long to wait for a file, so that one that never arrives doesn't hold up the others. */
+const TIMEOUT_MS = 15_000;
+
 export interface LevelEntry {
   /** The level file's name in the index. */
   readonly file: string;
@@ -25,7 +28,7 @@ async function fetchLevel(url: string): Promise<LoadResult> {
 }
 
 async function fetchText(url: string): Promise<string> {
-  const response = await fetch(url);
+  const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!response.ok) throw new Error(`could not fetch ${url} (status ${response.status})`);
   return response.text();
 }
