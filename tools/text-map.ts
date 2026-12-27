@@ -24,7 +24,7 @@ const PROPERTY_KINDS: ReadonlyMap<string, 'text' | 'number'> = new Map([
   ['goalLength', 'number'],
 ]);
 
-/** A line of the draft with its number, for error messages. */
+/** A line of the text map with its number, for error messages. */
 interface Line {
   readonly number: number;
   readonly text: string;
@@ -35,7 +35,7 @@ type Properties = Readonly<Record<string, string | number>>;
 /** Returns the text of a valid level file, or everything wrong with the text map. */
 export function convertTextMap(text: string): ConvertResult {
   const errors: string[] = [];
-  const [propertyLines, rows] = splitDraft(text);
+  const [propertyLines, rows] = splitTextMap(text);
   const { goalLength, ...properties } = readProperties(propertyLines, errors);
   const tiles = readTiles(rows, goalLength, errors);
   if (rows.length === 0) errors.push('the map is missing. It goes after the properties and a blank line');
@@ -45,11 +45,11 @@ export function convertTextMap(text: string): ConvertResult {
   const loaded = loadLevel(json);
   if (loaded.ok) return { ok: true, json };
   // Every goal in the map shares one goalLength, so the same error can come up more than once.
-  return { ok: false, errors: [...new Set(loaded.errors.map(formatDraftError))] };
+  return { ok: false, errors: [...new Set(loaded.errors.map(formatTextMapError))] };
 }
 
-/** Splits a draft at its first blank line, leaving out blank lines around either part. */
-function splitDraft(text: string): [properties: Line[], rows: Line[]] {
+/** Splits a text map at its first blank line, leaving out blank lines around either part. */
+function splitTextMap(text: string): [properties: Line[], rows: Line[]] {
   const lines = text.split(/\r?\n/).map((line, i) => ({ number: i + 1, text: line.trimEnd() }));
   const hasText = (line: Line) => line.text !== '';
   const used = lines.slice(lines.findIndex(hasText), lines.findLastIndex(hasText) + 1);
@@ -83,6 +83,11 @@ function readProperties(lines: readonly Line[], errors: string[]): Properties {
 function readTiles(rows: readonly Line[], goalLength: string | number | undefined, errors: string[]): object[] {
   const tiles: object[] = [];
   rows.forEach(({ number, text }, y) => {
+    const property = text.split(':', 1)[0]!.trim();
+    if (text.includes(':') && PROPERTY_KINDS.has(property)) {
+      errors.push(`line ${number}: "${property}" must come before the first blank line, which ends the properties`);
+      return;
+    }
     [...text].forEach((character, x) => {
       const type = TILE_TYPES.get(character);
       if (type === undefined)
@@ -94,8 +99,8 @@ function readTiles(rows: readonly Line[], goalLength: string | number | undefine
   return tiles;
 }
 
-/** Names the part of the draft that an error in the level file comes from. */
-const formatDraftError = ({ path, message }: LevelError): string =>
+/** Names the part of the text map that an error in the level file comes from. */
+const formatTextMapError = ({ path, message }: LevelError): string =>
   formatError({
     message,
     path: path.replace(/^floors\[0\]\.tiles\[\d+\]\.length$/, 'goalLength').replace(/^floors\[0\]\.tiles$/, 'map'),

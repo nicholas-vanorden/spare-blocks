@@ -24,7 +24,7 @@ The build fails if a core level is invalid or can't be solved, or if the index l
 
 ## Drafting a level as a text map
 
-A text map shows the shape of a level as you write it. The game doesn't read text maps, so convert yours to a level file. Start with the level's properties, then a blank line, then the map:
+A text map shows the shape of a level as you write it. The game doesn't read text maps, so convert yours to a level file. Start with the level's properties, one per line with no blank lines between them. Then leave a blank line and draw the map:
 
 ```
 id: first-roll
@@ -56,15 +56,15 @@ S#######
 | `S` | Start |
 | `G` | Goal |
 
-Each character is one position. Rows can be different lengths: anything past the end of a row is empty space, and so is a blank row inside the map. Blank rows above and below the map are ignored.
+Each character is one position. Rows can be different lengths: anything past the end of a row is empty space, and so is a blank row inside the map. Blank rows above and below the map are ignored, and so are spaces at the end of a row. Spaces anywhere else are mistakes.
 
 To convert it:
 
 ```
-node tools/convert-map.ts draft.txt level.json
+node tools/convert-map.ts text-map.txt level.json
 ```
 
-This replaces `level.json` if it exists. If the draft has mistakes, the command says what is wrong and where, and writes nothing. It doesn't check that the level can be solved, so do that next.
+The second name must end in `.json`, and that file is replaced if it exists. If the text map has mistakes, the command says what is wrong and where, and writes nothing. It doesn't check that the level can be solved, so do that next.
 
 ## Checking a level
 

@@ -46,3 +46,7 @@ _Avoid_: Default level, built-in level
 **Published level**:
 A level made available to players separately from the game, without a new release of it.
 _Avoid_: Remote level, uploaded level
+
+**Text map**:
+A plain text drawing of a level, with one character per position, that an author converts to a level file. The game never reads it.
+_Avoid_: Draft, ASCII map

@@ -19,7 +19,7 @@ async function convertFile(mapPath: string, levelPath: string): Promise<readonly
 }
 
 const [mapPath, levelPath, ...others] = process.argv.slice(2);
-// Requiring .json keeps swapped arguments from overwriting the draft.
+// Requiring .json keeps swapped arguments from overwriting the text map.
 const usable = mapPath && levelPath && /\.json$/i.test(levelPath) && others.length === 0;
 const errors = usable ? await convertFile(mapPath, levelPath) : [USAGE];
 for (const error of errors) console.error(error);

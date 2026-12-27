@@ -99,6 +99,11 @@ test.each([
   ['a start length over 20', `${HEADER}\nstartLength: 21\n\nS#G`, 'startLength: must be a whole number from 1 to 20'],
   ['a missing goal length', `${HEADER.replace('\ngoalLength: 2', '')}\n\nS#G`, 'goalLength: is missing'],
   ['a goal length of 0', `${HEADER.replace('goalLength: 2', 'goalLength: 0')}\n\nS#G`, 'goalLength: must be a whole number from 1 to 20'],
+  [
+    'a blank line between properties',
+    `${HEADER.replace('goalLength', '\ngoalLength')}\n\nS#G`,
+    'line 6: "goalLength" must come before the first blank line, which ends the properties',
+  ],
   ['a missing map', HEADER, 'the map is missing. It goes after the properties and a blank line'],
   ['a map without a start', `${HEADER}\n\n##G`, 'map: must contain exactly one start tile, but has 0'],
   ['a map with two goals', `${HEADER}\n\nSGG`, 'map: must contain exactly one goal tile, but has 2'],
@@ -106,7 +111,7 @@ test.each([
   expect(errorsIn(text)).toEqual([expected]);
 });
 
-test('every mistake is reported', () => {
+test('every unknown property and character is reported', () => {
   expect(errorsIn(`${HEADER}\ncolor: red\nblokcs: 2\n\nS?G\n!`)).toEqual([
     'line 6: "color" is not a known property',
     'line 7: "blokcs" is not a known property',
