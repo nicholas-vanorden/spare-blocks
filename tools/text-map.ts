@@ -7,12 +7,20 @@ export type ConvertResult =
   | { readonly ok: true; readonly json: string }
   | { readonly ok: false; readonly errors: readonly string[] };
 
+/** What a tile in a level file has besides its position. */
+interface TileProperties {
+  readonly type: Tile['type'];
+  readonly elevation?: number;
+}
+
 /** What each map character stands for. Null is empty space. */
-const TILE_TYPES: ReadonlyMap<string, Tile['type'] | null> = new Map([
+const TILES: ReadonlyMap<string, TileProperties | null> = new Map<string, TileProperties | null>([
   ['.', null],
-  ['#', 'plain'],
-  ['S', 'start'],
-  ['G', 'goal'],
+  ['#', { type: 'plain' }],
+  ['S', { type: 'start' }],
+  ['G', { type: 'goal' }],
+  ['W', { type: 'plain', elevation: 1 }],
+  ...Array.from({ length: 9 }, (_, i) => [`${i + 1}`, { type: 'plain', elevation: -(i + 1) }] as const),
 ]);
 
 const PROPERTY_KINDS: ReadonlyMap<string, 'text' | 'number'> = new Map([
@@ -89,11 +97,11 @@ function readTiles(rows: readonly Line[], goalLength: string | number | undefine
       return;
     }
     [...text].forEach((character, x) => {
-      const type = TILE_TYPES.get(character);
-      if (type === undefined)
+      const tile = TILES.get(character);
+      if (tile === undefined)
         errors.push(`line ${number}, column ${x + 1}: ${JSON.stringify(character)} is not a known map character`);
-      else if (type === 'goal') tiles.push({ x, y, type, length: goalLength });
-      else if (type) tiles.push({ x, y, type });
+      else if (tile?.type === 'goal') tiles.push({ x, y, ...tile, length: goalLength });
+      else if (tile) tiles.push({ x, y, ...tile });
     });
   });
   return tiles;

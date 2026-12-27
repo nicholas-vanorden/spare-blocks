@@ -16,8 +16,10 @@ const FORMAT_VERSION = 1;
 const DEFAULT_START_LENGTH = 2;
 /** The longest starting length and goal length. A huge one in an untrusted file could freeze the game. */
 const MAX_LENGTH = 20;
+/** The deepest pit and highest raised tile, limited for the same reason. */
+const MAX_ELEVATION = 20;
 
-/** The properties each tile type has besides `x`, `y` and `type`. */
+/** The properties each tile type has besides `x`, `y`, `type` and `elevation`. */
 const TILE_PROPERTIES: Readonly<Record<Tile['type'], readonly string[]>> = {
   plain: [],
   start: [],
@@ -77,6 +79,13 @@ class Reader {
   /** The length of a block, or the one a goal needs. */
   length(value: unknown, path: string): number | undefined {
     return this.wholeNumber(value, path, 1, MAX_LENGTH);
+  }
+
+  /** A tile's elevation, which is 0 if left out. Only plain tiles can have another one. */
+  elevation(value: unknown, path: string, type: Tile['type']): number | undefined {
+    if (value === undefined || value === 0) return 0;
+    if (type !== 'plain') return this.fail(path, `must be 0 on a ${type} tile`);
+    return this.wholeNumber(value, path, -MAX_ELEVATION, MAX_ELEVATION);
   }
 
   onlyProperties(object: JsonObject, known: readonly string[], prefix: string, owner = ''): void {
@@ -163,10 +172,12 @@ function readTile(reader: Reader, value: unknown, path: string): Tile | undefine
   if (type === undefined) return reader.fail(`${path}.type`, 'is missing');
   if (!isTileType(type)) return reader.fail(`${path}.type`, `${JSON.stringify(type)} is not a known tile type`);
 
-  reader.onlyProperties(tile, ['x', 'y', 'type', ...TILE_PROPERTIES[type]], `${path}.`, ` of a ${type} tile`);
+  reader.onlyProperties(tile, ['x', 'y', 'type', 'elevation', ...TILE_PROPERTIES[type]], `${path}.`, ` of a ${type} tile`);
+  const elevation = reader.elevation(tile.elevation, `${path}.elevation`, type);
   if (type === 'goal') {
     const length = reader.length(tile.length, `${path}.length`);
     return x === undefined || y === undefined || length === undefined ? undefined : { x, y, type, length };
   }
-  return x === undefined || y === undefined ? undefined : { x, y, type };
+  if (x === undefined || y === undefined || elevation === undefined) return;
+  return type === 'plain' ? { x, y, type, elevation } : { x, y, type };
 }

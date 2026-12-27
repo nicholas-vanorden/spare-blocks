@@ -1,4 +1,4 @@
-import { tileAt, type Level, type Position } from './level.ts';
+import { positionKey, tileAt, type Level, type Position } from './level.ts';
 
 export const DIRECTIONS = ['U', 'D', 'L', 'R'] as const;
 export type Direction = (typeof DIRECTIONS)[number];
@@ -14,6 +14,11 @@ export interface State {
   readonly block: Block | null;
   /** Includes the block in play. */
   readonly blocksLeft: number;
+  /**
+   * The current elevation of each pit, keyed by `positionKey`. A sunk block raises it: 0 is filled, and above 0 is an
+   * obstacle. Always has every pit in the same order, so that equal states also look the same as JSON.
+   */
+  readonly elevations: Readonly<Record<string, number>>;
   readonly status: 'playing' | 'won' | 'out-of-blocks';
 }
 
@@ -21,6 +26,8 @@ export interface State {
 export type GameEvent =
   | { readonly type: 'won'; readonly block: Block }
   | { readonly type: 'lost'; readonly block: Block }
+  /** The block sank into the pits under it. */
+  | { readonly type: 'sunk'; readonly block: Block }
   /** The next block appeared on the start. */
   | { readonly type: 'spawned' };
 
@@ -35,9 +42,16 @@ const blockOnStart = ({ start, startLength }: Level): Block => ({
   length: startLength,
 });
 
+function pitElevations(level: Level): State['elevations'] {
+  const elevations: Record<string, number> = {};
+  for (const [key, tile] of level.tiles) if (tile.type === 'plain' && tile.elevation < 0) elevations[key] = tile.elevation;
+  return elevations;
+}
+
 export const initialState = (level: Level): State => ({
   block: blockOnStart(level),
   blocksLeft: level.blocks,
+  elevations: pitElevations(level),
   status: 'playing',
 });
 
@@ -65,19 +79,38 @@ function isOnGoal(level: Level, block: Block): boolean {
   return block.orientation === 'standing' && tile?.type === 'goal' && tile.length === block.length;
 }
 
-function loseBlock(level: Level, state: State, block: Block): MoveResult {
-  const lost: GameEvent = { type: 'lost', block };
+/** Raises the pits under a block that sinks. Returns null if the block doesn't sink. */
+function sink(state: State, block: Block): State['elevations'] | null {
+  const keys = positionsUnder(block).map(({ x, y }) => positionKey(x, y));
+  const current = keys.map((key) => state.elevations[key] ?? 0);
+  // Anything flush under the block holds it up, so it bridges the rest.
+  if (current.some((elevation) => elevation >= 0)) return null;
+  const raised = Math.max(...current) + (block.orientation === 'standing' ? block.length : 1);
+  return { ...state.elevations, ...Object.fromEntries(keys.map((key) => [key, raised])) };
+}
+
+/** Uses up the block in play, which `gone` says was lost or sank. */
+function useUpBlock(level: Level, state: State, gone: GameEvent): MoveResult {
   const blocksLeft = state.blocksLeft - 1;
   return blocksLeft > 0
-    ? { state: { ...state, block: blockOnStart(level), blocksLeft }, events: [lost, { type: 'spawned' }] }
-    : { state: { ...state, block: null, blocksLeft, status: 'out-of-blocks' }, events: [lost] };
+    ? { state: { ...state, block: blockOnStart(level), blocksLeft }, events: [gone, { type: 'spawned' }] }
+    : { state: { ...state, block: null, blocksLeft, status: 'out-of-blocks' }, events: [gone] };
+}
+
+/** Whether something at a position stops a block from landing there. */
+function isSolid(level: Level, state: State, { x, y }: Position): boolean {
+  const tile = tileAt(level, x, y);
+  return tile?.type === 'plain' && (state.elevations[positionKey(x, y)] ?? tile.elevation) > 0;
 }
 
 /** Returns the outcome of a roll, or null if it is refused. */
 export function move(level: Level, state: State, direction: Direction): MoveResult | null {
   if (state.status !== 'playing' || !state.block) return null;
   const block = rolled(state.block, direction);
+  if (positionsUnder(block).some((position) => isSolid(level, state, position))) return null;
   if (isOnGoal(level, block)) return { state: { ...state, block, status: 'won' }, events: [{ type: 'won', block }] };
-  if (positionsUnder(block).some(({ x, y }) => !tileAt(level, x, y))) return loseBlock(level, state, block);
+  if (positionsUnder(block).some(({ x, y }) => !tileAt(level, x, y))) return useUpBlock(level, state, { type: 'lost', block });
+  const elevations = sink(state, block);
+  if (elevations) return useUpBlock(level, { ...state, elevations }, { type: 'sunk', block });
   return { state: { ...state, block }, events: [] };
 }

@@ -1,7 +1,7 @@
 // Draws a game state and animates moves. The rules decide every outcome; this only shows it.
 import * as THREE from 'three';
-import { type Level, type Position, type Tile } from './core/level';
-import { positionsUnder, type Block, type Direction, type MoveResult, type State } from './core/rules';
+import { positionKey, tileAt, type Level, type Position, type Tile } from './core/level';
+import { positionsUnder, type Block, type Direction, type GameEvent, type MoveResult, type State } from './core/rules';
 
 const COLOR = {
   tile: 0xfff3d6,
@@ -10,14 +10,20 @@ const COLOR = {
   block: 0xd3224a,
   goal: 0x2a1430,
   goalRim: 0xd3224a,
+  raisedTile: 0x5b2a4a,
+  pitWall: 0x7a3f4a,
+  pitBottom: 0x64303f,
+  deepPitBottom: 0x43203a,
+  sunkBlock: 0xa81c40,
 };
 
 const ROLL_MS = 170;
 const FALL_MS = 420;
-const SINK_INTO_GOAL_MS = 300;
+const SINK_MS = 300;
 const SPAWN_MS = 280;
 const FALL_DISTANCE = 14;
 const SPAWN_HEIGHT = 6;
+const RAISED_TILE_HEIGHT = 0.8;
 
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 
@@ -55,6 +61,22 @@ function lidTexture(length: number): THREE.CanvasTexture {
   return texture;
 }
 
+/** How far a block drops into the pits under it before it rests on the highest. */
+const sinkDistance = ({ elevations }: State, block: Block): number =>
+  Math.min(...positionsUnder(block).map(({ x, y }) => -elevations[positionKey(x, y)]!));
+
+/** How far and for how long a block drops. */
+function drop({ type, block }: Exclude<GameEvent, { type: 'spawned' }>, before: State): { distance: number; ms: number } {
+  switch (type) {
+    case 'lost':
+      return { distance: FALL_DISTANCE, ms: FALL_MS };
+    case 'won':
+      return { distance: block.length, ms: SINK_MS };
+    case 'sunk':
+      return { distance: sinkDistance(before, block), ms: SINK_MS };
+  }
+}
+
 export class View {
   readonly #renderer: THREE.WebGLRenderer;
   readonly #scene = new THREE.Scene();
@@ -72,6 +94,11 @@ export class View {
     block: material(COLOR.block, 0.42),
     goal: material(COLOR.goal),
     goalRim: material(COLOR.goalRim),
+    raisedTile: material(COLOR.raisedTile),
+    pitWall: material(COLOR.pitWall),
+    pitBottom: material(COLOR.pitBottom),
+    deepPitBottom: material(COLOR.deepPitBottom),
+    sunkBlock: material(COLOR.sunkBlock, 0.42),
     lid: new THREE.MeshStandardMaterial({ roughness: 0.6 }),
   };
   #level: Level;
@@ -151,10 +178,9 @@ export class View {
         this.#build(state);
         await this.#tween(SPAWN_MS, (t) => (this.#moving.position.y = SPAWN_HEIGHT * (1 - t) ** 2));
       } else {
-        const won = event.type === 'won';
-        this.#build({ ...state, block: event.block });
-        const distance = won ? event.block.length : FALL_DISTANCE;
-        await this.#tween(won ? SINK_INTO_GOAL_MS : FALL_MS, (t) => (this.#moving.position.y = -distance * t * t));
+        this.#build({ ...state, block: event.block, elevations: before.elevations }); // The pits are still open.
+        const { distance, ms } = drop(event, before);
+        await this.#tween(ms, (t) => (this.#moving.position.y = -distance * t * t));
       }
     }
     this.show(state);
@@ -194,37 +220,67 @@ export class View {
     this.#renderer.render(this.#scene, this.#camera);
   }
 
-  #build({ block, status }: State): void {
+  #build({ block, status, elevations }: State): void {
     this.#board.clear();
     this.#moving.clear();
     this.#moving.position.y = status === 'won' && block ? -block.length : 0; // A winning block fills the goal.
     for (const tile of this.#level.tiles.values()) {
       if (tile.type === 'goal') this.#addGoal(tile, status === 'won' || block?.length === tile.length);
-      else this.#addPlain(tile);
+      else if (tile.type === 'start' || tile.elevation === 0) this.#addFlush(tile);
+      else if (tile.elevation > 0) this.#addRaised(tile);
+      else this.#addPit(tile, -tile.elevation, elevations[positionKey(tile.x, tile.y)]!);
     }
     if (block) this.#moving.add(this.#blockMesh(block));
   }
 
-  #addPlain({ x, y }: Position): void {
+  #addFlush({ x, y }: Position): void {
     const top = (x + y) % 2 ? this.#materials.tile : this.#materials.tileAlternate;
     this.#addBox(top, [x + 0.5, -0.06, y + 0.5], [0.97, 0.12, 0.97]);
     this.#addBox(this.#materials.tileSide, [x + 0.5, -0.28, y + 0.5], [0.97, 0.32, 0.97]);
   }
 
+  #addRaised({ x, y }: Position): void {
+    const middle = RAISED_TILE_HEIGHT / 2 - 0.22;
+    this.#addBox(this.#materials.raisedTile, [x + 0.5, middle, y + 0.5], [1, RAISED_TILE_HEIGHT + 0.44, 1]);
+  }
+
+  /** A pit of the given original depth, filled up to `elevation` by sunk blocks. Neighboring pits share one opening. */
+  #addPit({ x, y }: Position, depth: number, elevation: number): void {
+    const { pitWall, pitBottom, deepPitBottom, tileSide, sunkBlock } = this.#materials;
+    const materials = { bottom: depth > 1 ? deepPitBottom : pitBottom, wall: pitWall, rim: tileSide };
+    this.#addOpening({ x, y }, depth, materials, ([dx, dy]) => {
+      const neighbor = tileAt(this.#level, x + dx, y + dy);
+      return neighbor?.type !== 'plain' || neighbor.elevation >= 0;
+    });
+    for (let bottom = -depth; bottom < elevation; bottom++)
+      this.#board.add(this.#cubeMesh(sunkBlock, [x + 0.5, bottom + 0.5, y + 0.5]));
+  }
+
   /** The goal is a hole. It is open when the block in play has the right length, and otherwise has a lid showing it. */
   #addGoal({ x, y, length }: Extract<Tile, { type: 'goal' }>, open: boolean): void {
     const { goal, goalRim, lid } = this.#materials;
+    this.#addOpening({ x, y }, length, { bottom: goal, wall: goal, rim: goalRim }, () => true);
+    if (open) return;
+    this.#addBox(lid, [x + 0.5, -0.05, y + 0.5], [0.86, 0.08, 0.86]).castShadow = false;
+  }
+
+  /** Draws the inside of a goal or pit. `hasWall` says which sides have a wall and rim. */
+  #addOpening(
+    { x, y }: Position,
+    depth: number,
+    { bottom, wall, rim }: Readonly<Record<'bottom' | 'wall' | 'rim', THREE.Material>>,
+    hasWall: (side: (typeof SIDES)[number]) => boolean,
+  ): void {
     const middleX = x + 0.5;
     const middleZ = y + 0.5;
-    this.#addBox(goal, [middleX, -length - 0.05, middleZ], [1, 0.1, 1]);
-    for (const [dx, dz] of SIDES) {
-      const wall = [middleX + dx * 0.47, -length / 2 - 0.02, middleZ + dz * 0.47] as const;
-      this.#addBox(goal, wall, [dx ? 0.06 : 1, length, dz ? 0.06 : 1]);
-      const rim = [middleX + dx * 0.46, 0.005, middleZ + dz * 0.46] as const;
-      this.#addBox(goalRim, rim, [dx ? 0.08 : 1, 0.05, dz ? 0.08 : 1]);
+    this.#addBox(bottom, [middleX, -depth - 0.05, middleZ], [1, 0.1, 1]);
+    for (const side of SIDES.filter(hasWall)) {
+      const [dx, dz] = side;
+      const wallMiddle = [middleX + dx * 0.47, -depth / 2 - 0.02, middleZ + dz * 0.47] as const;
+      this.#addBox(wall, wallMiddle, [dx ? 0.06 : 1, depth, dz ? 0.06 : 1]);
+      const rimMiddle = [middleX + dx * 0.46, 0.005, middleZ + dz * 0.46] as const;
+      this.#addBox(rim, rimMiddle, [dx ? 0.08 : 1, 0.05, dz ? 0.08 : 1]);
     }
-    if (open) return;
-    this.#addBox(lid, [middleX, -0.05, middleZ], [0.86, 0.08, 0.86]).castShadow = false;
   }
 
   #addBox(
@@ -243,15 +299,18 @@ export class View {
   #blockMesh(block: Block): THREE.Group {
     const group = new THREE.Group();
     for (let i = 0; i < block.length; i++) {
-      const mesh = new THREE.Mesh(this.#cube, this.#materials.block);
-      mesh.position.set(
-        block.x + 0.5 + (block.orientation === 'x' ? i : 0),
-        0.5 + (block.orientation === 'standing' ? i : 0),
-        block.y + 0.5 + (block.orientation === 'y' ? i : 0),
-      );
-      mesh.castShadow = mesh.receiveShadow = true;
-      group.add(mesh);
+      const x = block.x + 0.5 + (block.orientation === 'x' ? i : 0);
+      const height = 0.5 + (block.orientation === 'standing' ? i : 0);
+      const z = block.y + 0.5 + (block.orientation === 'y' ? i : 0);
+      group.add(this.#cubeMesh(this.#materials.block, [x, height, z]));
     }
     return group;
+  }
+
+  #cubeMesh(cubeMaterial: THREE.Material, position: readonly [number, number, number]): THREE.Mesh {
+    const mesh = new THREE.Mesh(this.#cube, cubeMaterial);
+    mesh.position.set(...position);
+    mesh.castShadow = mesh.receiveShadow = true;
+    return mesh;
   }
 }

@@ -6,6 +6,8 @@
   import { fetchLevels, type LevelEntry } from './level-source';
   import { View } from './view';
 
+  /** With more blocks than this, their number is shown instead of a picture of each. */
+  const MAX_PICTURED_BLOCKS = 10;
   const HELP = 'Arrow keys or WASD to roll.';
   const DIRECTIONS: Partial<Record<string, Direction>> = {
     ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R',
@@ -20,9 +22,9 @@
   let current = $state.raw<State>();
   let message = $state('Loading the board…');
   let errors = $state.raw<string[]>([]);
-  let animating = $state(false);
+  let animating = false;
 
-  const ended = $derived(current !== undefined && current.status !== 'playing' && !animating);
+  const ended = $derived(current !== undefined && current.status !== 'playing');
   const isLast = $derived(index === entries.length - 1);
 
   onMount(() => {
@@ -67,14 +69,17 @@
     const result = move(level, before, direction);
     if (!result) return;
     animating = true;
-    current = result.state;
     await view.play(before, result, direction);
+    current = result.state; // Only now, so that the number of blocks left doesn't give away the outcome early.
     animating = false;
     message = describe(result.events);
   }
 
-  const describe = (events: readonly GameEvent[]) =>
-    events.some((e) => e.type === 'lost') ? 'That one fell off the edge.' : HELP;
+  function describe(events: readonly GameEvent[]): string {
+    if (events.some((e) => e.type === 'lost')) return 'That one fell off the edge.';
+    if (events.some((e) => e.type === 'sunk')) return 'The pit swallowed it.';
+    return HELP;
+  }
 
   function onkeydown(e: KeyboardEvent) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -89,9 +94,20 @@
 
 <header>
   <h1>Spare Blocks</h1>
-  {#if level}
-    <h2>{level.name}</h2>
-    <p>{level.tip}</p>
+  {#if level && current}
+    <div class="info">
+      <div>
+        <h2>{level.name}</h2>
+        <p>{level.tip}</p>
+      </div>
+      <div class="blocks" role="img" aria-label="{current.blocksLeft} of {level.blocks} blocks left">
+        {#if level.blocks <= MAX_PICTURED_BLOCKS}
+          {#each { length: level.blocks }, i}<i class={{ used: i >= current.blocksLeft }}></i>{/each}
+        {:else}
+          {current.blocksLeft} / {level.blocks}
+        {/if}
+      </div>
+    </div>
   {/if}
 </header>
 
@@ -141,6 +157,30 @@
   p {
     margin: 0;
     max-width: 60ch;
+  }
+  .info {
+    display: flex;
+    gap: 4px 24px;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+  .blocks {
+    flex: none;
+    display: flex;
+    gap: 5px;
+    justify-content: flex-end;
+    height: 30px;
+    font-variant-numeric: tabular-nums;
+  }
+  .blocks i {
+    width: 14px;
+    height: 28px;
+    border-radius: 4px;
+    background: var(--red);
+  }
+  .blocks .used {
+    background: none;
+    border: 2px solid #2a143066;
   }
   main {
     flex: 1;
