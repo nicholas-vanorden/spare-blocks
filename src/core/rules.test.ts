@@ -346,14 +346,14 @@ test('a block of length 1 is not restricted by low ceilings', () => {
 
 const nearCeiling = { x: 5, y: 4 };
 test.each<[string, string | null, Parameters<typeof board>[0]]>([
-  ['an allowed roll', null, {}],
-  ['a roll off the edge', null, { size: 3 }],
+  ['clear floor', null, {}],
+  ['empty space', null, { size: 3 }],
   ['a low ceiling', 'low-ceiling', { lowCeilings: [nearCeiling] }],
   ['a raised tile', 'obstacle', { elevations: { '6,4': 1 } }],
   ['a loose cube', 'obstacle', { looseCubes: [{ x: 6, y: 4 }] }],
   ['a raised tile as well as a low ceiling', 'obstacle', { lowCeilings: [nearCeiling], elevations: { '6,4': 1 } }],
   ['a loose cube as well as a low ceiling', 'obstacle', { lowCeilings: [nearCeiling], looseCubes: [{ x: 6, y: 4 }] }],
-])('the reason a roll is refused for %s is %s', (_, reason, options) => {
+])('a roll onto %s has the refusal reason %s, and is refused only if there is one', (_, reason, options) => {
   const level = board(options);
   expect(refusalReason(level, initialState(level), 'R')).toBe(reason);
   expect(move(level, initialState(level), 'R') === null).toBe(reason !== null);

@@ -11,7 +11,8 @@ const COLOR = {
   looseCube: 0xff8fa6,
   goal: 0x2a1430,
   goalRim: 0xd3224a,
-  raisedTile: 0x5b2a4a, // Also low ceilings.
+  raisedTile: 0x5b2a4a,
+  lowCeiling: 0x5b2a4a,
   pitWall: 0x7a3f4a,
   pitBottom: 0x64303f,
   deepPitBottom: 0x43203a,
@@ -26,8 +27,8 @@ const HOP_MS = 160;
 const FALL_DISTANCE = 14;
 const SPAWN_HEIGHT = 6;
 const RAISED_TILE_HEIGHT = 0.8;
-/** In a level with low ceilings, raised tiles reach up to them. */
-const RAISED_TILE_HEIGHT_WITH_CEILINGS = 1.4;
+const CEILING_TOP = 1.4;
+const CEILING_THICKNESS = 0.26;
 const HOP_HEIGHT = 0.22;
 
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
@@ -102,7 +103,7 @@ export class View {
     goalRim: material(COLOR.goalRim),
     raisedTile: material(COLOR.raisedTile),
     lowCeiling: new THREE.MeshStandardMaterial({
-      color: COLOR.raisedTile,
+      color: COLOR.lowCeiling,
       roughness: 0.62,
       transparent: true,
       opacity: 0.62,
@@ -142,7 +143,7 @@ export class View {
     this.#sun.position.set(width / 2 - 5, 13, height / 2 + 4);
     this.#sun.target.position.set(width / 2, 0, height / 2);
     const hasCeiling = [...level.tiles.values()].some(({ type }) => type === 'low-ceiling');
-    this.#raisedTileHeight = hasCeiling ? RAISED_TILE_HEIGHT_WITH_CEILINGS : RAISED_TILE_HEIGHT;
+    this.#raisedTileHeight = hasCeiling ? CEILING_TOP : RAISED_TILE_HEIGHT; // Walls reach up to the ceilings.
     const { lid } = this.#materials;
     lid.map?.dispose();
     for (const tile of level.tiles.values()) if (tile.type === 'goal') lid.map = lidTexture(tile.length);
@@ -271,7 +272,8 @@ export class View {
   /** See-through, so that a block under it stays visible. */
   #addLowCeiling({ x, y }: Position): void {
     this.#addFlush({ x, y });
-    this.#addBox(this.#materials.lowCeiling, [x + 0.5, 1.27, y + 0.5], [1, 0.26, 1]).castShadow = false;
+    const middle = CEILING_TOP - CEILING_THICKNESS / 2;
+    this.#addBox(this.#materials.lowCeiling, [x + 0.5, middle, y + 0.5], [1, CEILING_THICKNESS, 1]).castShadow = false;
   }
 
   /** A pit of the given original depth, filled up to `elevation` by sunk blocks. Neighboring pits share one opening. */
