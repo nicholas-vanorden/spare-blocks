@@ -1,0 +1,7 @@
+// The rules and level loading must not touch the DOM, so they are also checked without its types.
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "lib": ["ES2023"], "types": [] },
+  "include": ["."],
+  "exclude": ["*.test.ts"]
+}
