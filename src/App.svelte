@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import type { Level } from './core/level';
   import { formatError } from './core/load-level';
   import { initialState, move, type Direction, type GameEvent, type MoveResult, type State } from './core/rules';
@@ -19,6 +19,7 @@
   };
 
   let canvas: HTMLCanvasElement;
+  let levelName = $state<HTMLElement>();
   let view: View | undefined;
   let entries = $state.raw<LevelEntry[]>([]);
   let index = $state(0);
@@ -34,8 +35,18 @@
   let swipeStart: { x: number; y: number } | undefined;
 
   const current = $derived(history[moves]);
-  const ended = $derived(current !== undefined && current.status !== 'playing');
   const isLast = $derived(index === entries.length - 1);
+  /** What to show once the level has ended, and what its button does. */
+  const ending = $derived.by(() => {
+    if (current?.status === 'won')
+      return {
+        text: `Solved in ${moves}.`,
+        label: isLast ? 'Play again' : 'Next level',
+        action: () => start(isLast ? 0 : index + 1),
+      };
+    if (current?.status === 'out-of-blocks') return { text: 'Out of blocks.', label: 'Undo', action: undo };
+    return undefined;
+  });
 
   onMount(() => {
     void begin();
@@ -127,10 +138,11 @@
 
   const restart = () => start(index);
 
-  /** What the button shown at the end of a level does. */
-  function goOn() {
-    if (current?.status === 'won') start((index + 1) % entries.length);
-    else undo();
+  /** For a button that its own action removes. Without this, keyboard and screen reader users would lose their place. */
+  async function pressAndRefocus(action: () => void) {
+    action();
+    await tick();
+    levelName?.focus();
   }
 
   function describe({ state, events }: MoveResult): string {
@@ -151,22 +163,24 @@
     } else if (key === 'z' || key === 'Backspace') undo();
     else if (key === 'r' && level) restart();
     // Enter on a button already presses it.
-    else if (key === 'Enter' && ended && !(e.target instanceof HTMLButtonElement)) goOn();
+    else if (key === 'Enter' && !(e.target instanceof HTMLButtonElement)) ending?.action();
   }
 
+  // Only the first finger down swipes. Any others are ignored.
   function onpointerdown(e: PointerEvent) {
+    if (!e.isPrimary) return;
     swipeStart = { x: e.clientX, y: e.clientY };
     canvas.setPointerCapture(e.pointerId); // So that a swipe can end outside the board.
   }
 
   function onpointerup(e: PointerEvent) {
-    if (!swipeStart) return;
-    const x = e.clientX - swipeStart.x;
-    const y = e.clientY - swipeStart.y;
+    if (!swipeStart || !e.isPrimary) return;
+    const dx = e.clientX - swipeStart.x;
+    const dy = e.clientY - swipeStart.y;
     swipeStart = undefined;
-    if (Math.hypot(x, y) <= MIN_SWIPE) return;
-    if (Math.abs(x) > Math.abs(y)) void roll(x > 0 ? 'R' : 'L');
-    else void roll(y > 0 ? 'D' : 'U');
+    if (Math.hypot(dx, dy) <= MIN_SWIPE) return;
+    if (Math.abs(dx) > Math.abs(dy)) void roll(dx > 0 ? 'R' : 'L');
+    else void roll(dy > 0 ? 'D' : 'U');
   }
 </script>
 
@@ -177,18 +191,19 @@
   {#if level && current}
     <div class="info">
       <div>
-        <h2>{level.name}</h2>
+        <h2 bind:this={levelName} tabindex="-1">{level.name}</h2>
         <p>{level.tip}</p>
       </div>
-      <div class="counts">
-        <div class="blocks" role="img" aria-label="{current.blocksLeft} of {level.blocks} blocks left">
+      <div class="counts" aria-live="polite">
+        <span class="visually-hidden">{current.blocksLeft} of {level.blocks} blocks left</span>
+        <div class="blocks" aria-hidden="true">
           {#if level.blocks <= MAX_PICTURED_BLOCKS}
             {#each { length: level.blocks }, i}<i class={{ used: i >= current.blocksLeft }}></i>{/each}
           {:else}
             {current.blocksLeft} / {level.blocks}
           {/if}
         </div>
-        {moves} {moves === 1 ? 'move' : 'moves'}
+        <span>{moves} {moves === 1 ? 'move' : 'moves'}</span>
       </div>
     </div>
   {/if}
@@ -204,27 +219,24 @@
     aria-label="Game board. Use the arrow keys to roll the block."
     {onpointerdown}
     {onpointerup}
-    onpointercancel={() => (swipeStart = undefined)}
+    onpointercancel={(e) => {
+      if (e.isPrimary) swipeStart = undefined;
+    }}
   ></canvas>
   {#if errors.length > 0}
     <div class="panel errors" role="alert">
       <ul>
         {#each errors as error}<li>{error}</li>{/each}
       </ul>
-      {#if entries.length > 0 && !isLast}<button onclick={() => start(index + 1)}>Next level</button>{/if}
+      {#if entries.length > 0 && !isLast}<button onclick={() => pressAndRefocus(() => start(index + 1))}>Next level</button>{/if}
     </div>
   {/if}
   <!-- Always present, because screen readers only announce changes inside a live region that was already there. -->
   <div aria-live="polite">
-    {#if ended}
+    {#if ending}
       <div class="panel">
-        {#if current?.status === 'won'}
-          <span>Solved in {moves}.</span>
-          <button onclick={goOn}>{isLast ? 'Play again' : 'Next level'}</button>
-        {:else}
-          <span>Out of blocks.</span>
-          <button onclick={goOn}>Undo</button>
-        {/if}
+        <span>{ending.text}</span>
+        <button onclick={() => pressAndRefocus(ending.action)}>{ending.label}</button>
       </div>
     {/if}
   </div>
@@ -249,6 +261,7 @@
     line-height: 1.05;
   }
   h2 {
+    outline: none; /* Only ever focused by the game, so there is nothing to press. */
     margin: 0;
     font-size: 18px;
     font-weight: 800;
@@ -269,6 +282,14 @@
     flex: none;
     text-align: right;
     font-variant-numeric: tabular-nums;
+  }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .blocks {
     display: flex;
