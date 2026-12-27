@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { positionKey, type Level, type Position, type Tile } from './level.ts';
+import { positionKey, type Blade, type Level, type Position, type Tile } from './level.ts';
 import { initialState, move, refusalReason, type Block, type Direction, type GameEvent, type State } from './rules.ts';
 
 /** A `size` by `size` board of plain tiles, with the start in the middle and the goal in the bottom right corner. */
@@ -12,6 +12,7 @@ function board({
   elevations = {} as Record<string, number>,
   looseCubes = [] as Position[],
   lowCeilings = [] as Position[],
+  blades = [] as Blade[],
 } = {}): Level {
   const middle = Math.floor(size / 2);
   const tiles = new Map<string, Tile>();
@@ -26,7 +27,7 @@ function board({
   }
   return {
     id: 'board', name: 'Board', tip: 'Roll.', blocks, startLength, width: size, height: size,
-    start: { x: middle, y: middle }, tiles, looseCubes,
+    start: { x: middle, y: middle }, tiles, blades, looseCubes,
   };
 }
 
@@ -47,6 +48,7 @@ test('the first block stands on the start', () => {
     blocksLeft: 3,
     elevations: {},
     looseCubes: [],
+    swapPieces: [],
     status: 'playing',
   });
 });
@@ -75,7 +77,7 @@ test.each<[string, number, Block]>([
   ['RU', 1, { x: 5, y: 3, orientation: 'standing', length: 1 }],
 ])('rolling %s with a length of %i', (moves, startLength, expected) => {
   const { state, events } = play(board({ startLength }), moves);
-  expect(state).toEqual({ block: expected, blocksLeft: 1, elevations: {}, looseCubes: [], status: 'playing' });
+  expect(state).toEqual({ block: expected, blocksLeft: 1, elevations: {}, looseCubes: [], swapPieces: [], status: 'playing' });
   expect(events).toEqual([]);
 });
 
@@ -86,7 +88,7 @@ const corner = (length: number): Partial<State> => ({
 test('standing a block of the right length on the goal wins', () => {
   const { state, events } = play(board({ size: 7 }), 'RRDD'); // From 3, 3 to 6, 6.
   const block: Block = { x: 6, y: 6, orientation: 'standing', length: 2 };
-  expect(state).toEqual({ block, blocksLeft: 1, elevations: {}, looseCubes: [], status: 'won' });
+  expect(state).toEqual({ block, blocksLeft: 1, elevations: {}, looseCubes: [], swapPieces: [], status: 'won' });
   expect(events).toEqual([{ type: 'won', block }]);
 });
 
@@ -112,7 +114,7 @@ test('no move is possible after winning', () => {
 
 test('a block partly over the edge is lost, and losing the last one ends the level', () => {
   const { state, events } = play(board({ size: 3 }), 'R'); // Covers 2, 1 and 3, 1.
-  expect(state).toEqual({ block: null, blocksLeft: 0, elevations: {}, looseCubes: [], status: 'out-of-blocks' });
+  expect(state).toEqual({ block: null, blocksLeft: 0, elevations: {}, looseCubes: [], swapPieces: [], status: 'out-of-blocks' });
   expect(events).toEqual([{ type: 'lost', block: { x: 2, y: 1, orientation: 'x', length: 2 } }]);
 });
 
@@ -136,6 +138,7 @@ test('when blocks are left, the next one appears on the start', () => {
     blocksLeft: 1,
     elevations: {},
     looseCubes: [],
+    swapPieces: [],
     status: 'playing',
   });
   expect(events).toEqual([
@@ -166,7 +169,7 @@ test.each<[string, string, Position[], Block, Position[]]>([
   ],
 ])('a lying block attaches loose cubes %s', (_, moves, looseCubes, block, attached) => {
   const { state, events } = play(board({ looseCubes }), moves);
-  expect(state).toEqual({ block, blocksLeft: 1, elevations: {}, looseCubes: [], status: 'playing' });
+  expect(state).toEqual({ block, blocksLeft: 1, elevations: {}, looseCubes: [], swapPieces: [], status: 'playing' });
   expect(events).toEqual(attached.map((position) => ({ type: 'attached', position })));
 });
 
@@ -229,6 +232,11 @@ test.each([
   ['winning', board({ size: 7 }), 'RRDD'],
   ['sinking a block', board({ blocks: 2, elevations: { '7,4': -2 } }), 'RR'],
   ['attaching a loose cube', board({ looseCubes: [{ x: 7, y: 4 }] }), 'R'],
+  [
+    'cutting a block',
+    board({ startLength: 3, elevations: { '5,4': -1 }, blades: [{ x: 5, y: 4, side: 'right' }, { x: 6, y: 4, side: 'right' }] }),
+    'R',
+  ],
 ])('%s does not change the state it was given', (_, level, moves) => {
   const before = play(level, moves.slice(0, -1)).state;
   const copy = structuredClone(before);
@@ -276,7 +284,7 @@ test.each([
 
 test('sinking the last block ends the level, and still fills the pit', () => {
   const { state, events } = play(board({ elevations: { '7,4': -2 } }), 'RR');
-  expect(state).toEqual({ block: null, blocksLeft: 0, elevations: { '7,4': 0 }, looseCubes: [], status: 'out-of-blocks' });
+  expect(state).toEqual({ block: null, blocksLeft: 0, elevations: { '7,4': 0 }, looseCubes: [], swapPieces: [], status: 'out-of-blocks' });
   expect(events).toMatchObject([{ type: 'sunk' }]);
 });
 
@@ -357,6 +365,220 @@ test.each<[string, string | null, Parameters<typeof board>[0]]>([
   const level = board(options);
   expect(refusalReason(level, initialState(level), 'R')).toBe(reason);
   expect(move(level, initialState(level), 'R') === null).toBe(reason !== null);
+});
+
+// From 4, 4. After R a block of length 2 lies on 5, 4 and 6, 4, and after D on 4, 5 and 4, 6.
+test.each<[string, string, Blade]>([
+  ['right', 'R', { x: 4, y: 4, side: 'right' }],
+  ['left', 'L', { x: 3, y: 4, side: 'right' }],
+  ['down', 'D', { x: 4, y: 4, side: 'bottom' }],
+  ['up', 'U', { x: 4, y: 3, side: 'bottom' }],
+  ['right from lying', 'RR', { x: 6, y: 4, side: 'right' }],
+  ['sideways, with a blade beside its near end', 'RD', { x: 5, y: 4, side: 'bottom' }],
+  ['sideways, with a blade beside its far end', 'RU', { x: 6, y: 3, side: 'bottom' }],
+])('a roll %s through a blade is refused', (_, moves, blade) => {
+  const level = board({ blades: [blade] });
+  const { state } = play(level, moves.slice(0, -1));
+  const last = moves.at(-1) as Direction;
+  expect(refusalReason(level, state, last)).toBe('blade');
+  expect(move(level, state, last)).toBeNull();
+});
+
+test('blades on the other sides of a block do not stop it', () => {
+  const blades: Blade[] = [
+    { x: 3, y: 4, side: 'right' },
+    { x: 4, y: 3, side: 'bottom' },
+    { x: 4, y: 4, side: 'bottom' },
+  ];
+  expect(play(board({ blades }), 'R').state.block).toEqual({ x: 5, y: 4, orientation: 'x', length: 2 });
+});
+
+test('a blade is the reason for a refusal before an obstacle or a low ceiling', () => {
+  const level = board({
+    blades: [{ x: 4, y: 4, side: 'right' }],
+    lowCeilings: [{ x: 5, y: 4 }],
+    looseCubes: [{ x: 6, y: 4 }],
+  });
+  expect(refusalReason(level, initialState(level), 'R')).toBe('blade');
+});
+
+test.each<[string, string, Position, Blade]>([
+  ['right', 'R', { x: 7, y: 4 }, { x: 6, y: 4, side: 'right' }],
+  ['left', 'L', { x: 1, y: 4 }, { x: 1, y: 4, side: 'right' }],
+  ['bottom', 'D', { x: 4, y: 7 }, { x: 4, y: 6, side: 'bottom' }],
+  ['top', 'U', { x: 4, y: 1 }, { x: 4, y: 1, side: 'bottom' }],
+])('a blade at the %s end of a block prevents attaching', (_, moves, cube, blade) => {
+  const { state, events } = play(board({ looseCubes: [cube], blades: [blade] }), moves);
+  expect(state).toMatchObject({ block: { length: 2 }, looseCubes: [cube] });
+  expect(events).toEqual([]);
+});
+
+const cube = (x: number, y: number): Block => ({ x, y, orientation: 'standing', length: 1 });
+/** Blades on the right side of positions in row 4, where the block lies after rolling right from the start. */
+const bladesRightOf = (...columns: number[]): Blade[] => columns.map((x) => ({ x, y: 4, side: 'right' }));
+
+// From 4, 4 a block of length 4 covers 5, 4 to 8, 4 after R.
+test.each<[string, number, Blade[], Block, Position[], Block[]]>([
+  ['keeps the longest piece', 3, bladesRightOf(5), { x: 6, y: 4, orientation: 'x', length: 2 }, [{ x: 5, y: 4 }], [cube(5, 4)]],
+  [
+    'leaves a longer piece as several loose cubes',
+    5,
+    bladesRightOf(2),
+    { x: 0, y: 4, orientation: 'x', length: 3 },
+    [{ x: 3, y: 4 }, { x: 4, y: 4 }],
+    [{ x: 3, y: 4, orientation: 'x', length: 2 }],
+  ],
+  ['keeps the piece with the lowest x in a tie', 2, bladesRightOf(5), cube(5, 4), [{ x: 6, y: 4 }], [cube(6, 4)]],
+  [
+    'at two blades leaves two pieces',
+    4,
+    bladesRightOf(5, 6),
+    { x: 7, y: 4, orientation: 'x', length: 2 },
+    [{ x: 5, y: 4 }, { x: 6, y: 4 }],
+    [cube(5, 4), cube(6, 4)],
+  ],
+])('a cut %s', (_, startLength, blades, block, looseCubes, swapPieces) => {
+  const level = board({ blades, startLength });
+  // A block of length 5 only fits in the row when it stands in the last column and rolls left, onto 0 to 4.
+  const before = startLength === 5 ? { ...initialState(level), block: { x: 5, y: 4, orientation: 'standing' as const, length: 5 } } : initialState(level);
+  expect(move(level, before, startLength === 5 ? 'L' : 'R')).toEqual({
+    state: { block, blocksLeft: 1, elevations: {}, looseCubes, swapPieces, status: 'playing' },
+    events: [{ type: 'cut' }],
+  });
+});
+
+test('a cut down the board keeps the piece with the lowest y in a tie', () => {
+  const { state } = play(board({ blades: [{ x: 4, y: 5, side: 'bottom' }] }), 'D');
+  expect(state).toMatchObject({ block: cube(4, 5), looseCubes: [{ x: 4, y: 6 }], swapPieces: [cube(4, 6)] });
+});
+
+test('loose cubes stay sorted after a cut', () => {
+  const looseCubes = [{ x: 0, y: 0 }, { x: 0, y: 8 }];
+  const { state } = play(board({ looseCubes, blades: bladesRightOf(5) }), 'R');
+  expect(state.looseCubes).toEqual([{ x: 0, y: 0 }, { x: 6, y: 4 }, { x: 0, y: 8 }]);
+});
+
+test('a block lying beside a blade is not cut', () => {
+  const { state, events } = play(board({ blades: [{ x: 5, y: 4, side: 'bottom' }] }), 'R');
+  expect(state.block?.length).toBe(2);
+  expect(events).toEqual([]);
+});
+
+test('a cut-off piece over empty space is lost without using up a block', () => {
+  const { state, events } = play(board({ startLength: 3, empty: [{ x: 7, y: 4 }], blades: bladesRightOf(6) }), 'R');
+  expect(state).toMatchObject({ block: { x: 5, y: 4, length: 2 }, blocksLeft: 1, looseCubes: [], swapPieces: [] });
+  expect(events).toEqual([{ type: 'cut' }, { type: 'lost', block: cube(7, 4) }]);
+});
+
+test('a cut-off piece over a pit sinks without using up a block', () => {
+  const { state, events } = play(board({ startLength: 3, elevations: { '7,4': -1 }, blades: bladesRightOf(6) }), 'R');
+  expect(state).toMatchObject({ block: { x: 5, y: 4, length: 2 }, blocksLeft: 1, looseCubes: [], swapPieces: [] });
+  expect(state.elevations).toEqual({ '7,4': 0 });
+  expect(events).toEqual([{ type: 'cut' }, { type: 'sunk', block: cube(7, 4) }]);
+});
+
+test('a cut-off piece that bridges a pit rests', () => {
+  const { state } = play(board({ startLength: 4, elevations: { '8,4': -1 }, blades: bladesRightOf(6) }), 'R');
+  expect(state).toMatchObject({ elevations: { '8,4': -1 }, looseCubes: [{ x: 7, y: 4 }, { x: 8, y: 4 }] });
+});
+
+test.each<[string, Parameters<typeof board>[0]]>([
+  ['lost', { empty: [{ x: 5, y: 4 }] }],
+  ['sunk', { elevations: { '5,4': -1 } }],
+])('when the piece the player keeps is %s it uses up a block, and the others stay', (type, options) => {
+  const { state, events } = play(board({ blocks: 2, blades: bladesRightOf(5), ...options }), 'R');
+  expect(state).toMatchObject({
+    block: { x: 4, y: 4, length: 2 }, blocksLeft: 1, looseCubes: [{ x: 6, y: 4 }], swapPieces: [], status: 'playing',
+  });
+  expect(events).toEqual([{ type: 'cut' }, { type, block: cube(5, 4) }, { type: 'spawned' }]);
+});
+
+test('a block cut to the right length on the goal wins', () => {
+  const level = board({ goalLength: 1, blades: [{ x: 8, y: 8, side: 'bottom' }] });
+  const block: Block = { x: 8, y: 7, orientation: 'standing', length: 2 };
+  expect(move(level, { ...initialState(level), block }, 'D')).toMatchObject({
+    state: { block: cube(8, 8), status: 'won' },
+    events: [{ type: 'cut' }, { type: 'lost', block: cube(8, 9) }, { type: 'won', block: cube(8, 8) }],
+  });
+});
+
+test('the piece the player keeps attaches a loose cube, but not across the blade', () => {
+  const { state, events } = play(board({ startLength: 3, looseCubes: [{ x: 8, y: 4 }], blades: bladesRightOf(5) }), 'R');
+  expect(state).toMatchObject({ block: { x: 6, y: 4, length: 3 }, looseCubes: [{ x: 5, y: 4 }], swapPieces: [cube(5, 4)] });
+  expect(events).toEqual([{ type: 'cut' }, { type: 'attached', position: { x: 8, y: 4 } }]);
+});
+
+test('swapping takes the other piece, and leaves the current one as loose cubes', () => {
+  const level = board({ startLength: 3, blades: bladesRightOf(5) });
+  const kept: Block = { x: 6, y: 4, orientation: 'x', length: 2 };
+  expect(move(level, play(level, 'R').state, 'swap')).toEqual({
+    state: {
+      block: cube(5, 4),
+      blocksLeft: 1,
+      elevations: {},
+      looseCubes: [{ x: 6, y: 4 }, { x: 7, y: 4 }],
+      swapPieces: [kept],
+      status: 'playing',
+    },
+    events: [{ type: 'swapped' }],
+  });
+});
+
+test('repeated swaps cycle through every piece', () => {
+  const level = board({ startLength: 4, blades: bladesRightOf(5, 6) });
+  const { state: afterCut } = play(level, 'R');
+  let state = afterCut;
+  const taken = [1, 2, 3].map(() => {
+    state = move(level, state, 'swap')!.state;
+    return state.block;
+  });
+  expect(taken).toEqual([cube(5, 4), cube(6, 4), { x: 7, y: 4, orientation: 'x', length: 2 }]);
+  expect(state).toEqual(afterCut);
+});
+
+test('swapping is refused without a cut, and once the block rolls after one', () => {
+  const level = board({ startLength: 3, blades: bladesRightOf(5) });
+  expect(move(level, initialState(level), 'swap')).toBeNull();
+  const { state } = play(level, 'RD');
+  expect(state).toMatchObject({ block: { x: 6, y: 5 }, looseCubes: [{ x: 5, y: 4 }], swapPieces: [] });
+  expect(move(level, state, 'swap')).toBeNull();
+});
+
+test('swapping is refused once the level has ended', () => {
+  const level = board();
+  expect(move(level, { ...initialState(level), swapPieces: [cube(1, 1)], status: 'won' }, 'swap')).toBeNull();
+});
+
+test('a piece attaches loose cubes when the player takes it, and then swapping ends', () => {
+  const level = board({ startLength: 3, looseCubes: [{ x: 5, y: 3 }], blades: bladesRightOf(5) });
+  const { state, events } = move(level, play(level, 'R').state, 'swap')!;
+  expect(state).toMatchObject({
+    block: { x: 5, y: 3, orientation: 'y', length: 2 },
+    looseCubes: [{ x: 6, y: 4 }, { x: 7, y: 4 }],
+    swapPieces: [],
+  });
+  expect(events).toEqual([{ type: 'swapped' }, { type: 'attached', position: { x: 5, y: 3 } }]);
+});
+
+test('swapping does not change the state it was given', () => {
+  const level = board({ startLength: 3, looseCubes: [{ x: 5, y: 3 }], blades: bladesRightOf(5) });
+  const before = play(level, 'R').state;
+  const copy = structuredClone(before);
+  move(level, before, 'swap');
+  expect(before).toEqual(copy);
+});
+
+// From 3, 4 a block of length 3 covers 4, 4 to 6, 4 after R. The blade leaves a cube on the start, at 4, 4.
+test.each<[string, number, Partial<State>]>([
+  ['with blocks left, a loose cube on the start ends the level', 2, { block: null, blocksLeft: 1, status: 'start-blocked' }],
+  ['the last block is lost, so a loose cube on the start makes no difference', 1, { block: null, blocksLeft: 0, status: 'out-of-blocks' }],
+])('%s', (_, blocks, expected) => {
+  const level = board({ blocks, empty: [{ x: 6, y: 4 }], blades: bladesRightOf(4) });
+  const block: Block = { x: 3, y: 4, orientation: 'standing', length: 3 };
+  const { state, events } = move(level, { ...initialState(level), block }, 'R')!;
+  expect(state).toMatchObject({ ...expected, looseCubes: [{ x: 4, y: 4 }], swapPieces: [] });
+  expect(events).toMatchObject([{ type: 'cut' }, { type: 'lost', block: { x: 5, y: 4, length: 2 } }]);
+  expect(move(level, state, 'R')).toBeNull();
 });
 
 test('there is no reason for a refusal once the level has ended', () => {

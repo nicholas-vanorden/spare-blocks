@@ -22,6 +22,8 @@ Add a level file to `public/levels/` and list it in `public/levels/index.json`, 
 
 A plain tile can have an `elevation`, a whole number from -20 to 20. Below 0 is a pit of that depth. Above 0 is a raised tile, which blocks can't land on. Left out, it is 0.
 
+A floor can have `blades`. Each is on the `right` or `bottom` side of a position, such as `{ "x": 1, "y": 3, "side": "bottom" }`, and must be next to a tile. For the left or top side, use the position before it.
+
 The build fails if a core level is invalid or can't be solved, or if the index lists a missing file or two levels with the same `id`.
 
 ## Drafting a level as a text map
@@ -50,6 +52,7 @@ S#######
 | `blocks` | Total number of blocks, including the one in play |
 | `startLength` | Length each block starts with, from 1 to 20. Optional, 2 if left out. |
 | `goalLength` | Length the goal needs, from 1 to 20 |
+| `blades` | Blades, separated by commas, such as `1 3 bottom, 4 2 right`. Optional. Each is an `x`, a `y` and a side, `right` or `bottom`. Columns (`x`) and rows (`y`) of the map are counted from 0. |
 
 | Character | Meaning |
 |---|---|

@@ -1,6 +1,6 @@
 // Converts a text map, which level authors use to draft a level, into a level file.
 // The format is described in "Drafting a level as a text map" in README.md. The game never reads text maps.
-import type { Tile } from '../src/core/level.ts';
+import type { Blade, Tile } from '../src/core/level.ts';
 import { formatError, loadLevel, type LevelError } from '../src/core/load-level.ts';
 
 export type ConvertResult =
@@ -34,6 +34,7 @@ const PROPERTY_KINDS: ReadonlyMap<string, 'text' | 'number'> = new Map([
   ['blocks', 'number'],
   ['startLength', 'number'],
   ['goalLength', 'number'],
+  ['blades', 'text'],
 ]);
 
 /** A line of the text map with its number, for error messages. */
@@ -45,6 +46,7 @@ interface Line {
 /** What is on the map, as the level file lists it. */
 interface Floor {
   readonly tiles: readonly object[];
+  readonly blades: readonly Blade[];
   readonly looseCubes: readonly object[];
 }
 
@@ -54,8 +56,8 @@ type Properties = Readonly<Record<string, string | number>>;
 export function convertTextMap(text: string): ConvertResult {
   const errors: string[] = [];
   const [propertyLines, rows] = splitTextMap(text);
-  const { goalLength, ...properties } = readProperties(propertyLines, errors);
-  const floor = readMap(rows, goalLength, errors);
+  const { goalLength, blades, ...properties } = readProperties(propertyLines, errors);
+  const floor = { ...readMap(rows, goalLength, errors), blades: readBlades(blades, errors) };
   if (rows.length === 0) errors.push('the map is missing. It goes after the properties and a blank line');
   if (errors.length > 0) return { ok: false, errors };
 
@@ -98,7 +100,18 @@ function readProperties(lines: readonly Line[], errors: string[]): Properties {
   return properties;
 }
 
-function readMap(rows: readonly Line[], goalLength: string | number | undefined, errors: string[]): Floor {
+/** Reads blades such as `1 3 bottom, 4 2 right`. They are between positions, so the map itself can't show them. */
+function readBlades(value: string | number | undefined, errors: string[]): Blade[] {
+  if (value === undefined) return [];
+  return `${value}`.split(',').flatMap((item) => {
+    const [, x, y, side] = /^(\d+)\s+(\d+)\s+(right|bottom)$/.exec(item.trim()) ?? [];
+    if (side) return { x: Number(x), y: Number(y), side: side as Blade['side'] };
+    errors.push(`blades: "${item.trim()}" must be a position and a side, such as "1 3 bottom" or "1 3 right"`);
+    return [];
+  });
+}
+
+function readMap(rows: readonly Line[], goalLength: string | number | undefined, errors: string[]): Omit<Floor, 'blades'> {
   const tiles: object[] = [];
   const looseCubes: object[] = [];
   rows.forEach(({ number, text }, y) => {
@@ -124,10 +137,10 @@ const formatTextMapError = ({ path, message }: LevelError): string =>
   formatError({
     message,
     path: path.replace(/^floors\[0\]\.tiles\[\d+\]\.length$/, 'goalLength').replace(/^floors\[0\]\.tiles$/, 'map'),
-  });
+  }).replaceAll('floors[0].blades', 'blades');
 
-/** Writes one tile or loose cube per line, so that level files stay readable. */
-function toJson(properties: Properties, { tiles, looseCubes }: Floor): string {
+/** Writes one tile, blade or loose cube per line, so that level files stay readable. */
+function toJson(properties: Properties, { tiles, blades, looseCubes }: Floor): string {
   const propertyLines = Object.entries({ formatVersion: 1, ...properties }).map(
     ([name, value]) => `  "${name}": ${JSON.stringify(value)},`,
   );
@@ -138,6 +151,7 @@ function toJson(properties: Properties, { tiles, looseCubes }: Floor): string {
   const list = (name: string, objects: readonly object[]) =>
     `      "${name}": [\n${objects.map(objectLine).join(',\n')}\n      ]`;
   const lists = [list('tiles', tiles)];
+  if (blades.length > 0) lists.push(list('blades', blades));
   if (looseCubes.length > 0) lists.push(list('looseCubes', looseCubes));
   return `{
 ${propertyLines.join('\n')}
