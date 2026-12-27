@@ -24,12 +24,15 @@ const FALL_MS = 420;
 const SINK_MS = 300;
 const SPAWN_MS = 280;
 const HOP_MS = 160;
+const NUDGE_MS = 130;
 const FALL_DISTANCE = 14;
 const SPAWN_HEIGHT = 6;
 const RAISED_TILE_HEIGHT = 0.8;
 const CEILING_TOP = 1.4;
 const CEILING_THICKNESS = 0.26;
 const HOP_HEIGHT = 0.22;
+/** How far a refused roll tips the block, in radians. */
+const NUDGE_ANGLE = 0.12;
 
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 
@@ -115,14 +118,20 @@ export class View {
     sunkBlock: material(COLOR.sunkBlock, 0.42),
     lid: new THREE.MeshStandardMaterial({ roughness: 0.6 }),
   };
+  readonly #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   #level: Level;
   #raisedTileHeight = RAISED_TILE_HEIGHT;
+  /** The next frame of the animation in progress. */
+  #frame = 0;
 
+  /** Throws if the browser can't show 3D graphics. */
   constructor(canvas: HTMLCanvasElement, level: Level) {
     this.#renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.#renderer.shadowMap.enabled = true;
     this.#renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.#renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    // Phones can drop the graphics context. Three.js sets itself up again when it returns, but doesn't redraw.
+    canvas.addEventListener('webglcontextrestored', () => this.#draw());
 
     const { shadow } = this.#sun;
     this.#sun.castShadow = true;
@@ -180,13 +189,17 @@ export class View {
     this.#draw();
   }
 
-  /** Draws a state from scratch. */
+  /** Draws a state from scratch, stopping any animation in progress. */
   show(state: State): void {
+    cancelAnimationFrame(this.#frame);
     this.#build(state);
     this.#draw();
   }
 
-  /** Animates a roll from `before`, ending with the resulting state on screen. */
+  /**
+   * Animates a roll from `before`, ending with the resulting state on screen. If `show` stops the animation, the
+   * promise never resolves, so whatever awaits it doesn't run.
+   */
   async play(before: State, { state, events }: MoveResult, direction: Direction): Promise<void> {
     if (before.block) await this.#roll(before.block, direction);
 
@@ -207,8 +220,19 @@ export class View {
     this.show(state);
   }
 
-  /** Swings the block around the bottom edge it rolls over. */
-  async #roll(block: Block, direction: Direction): Promise<void> {
+  /** Animates a refused roll. Like `play`, it never resolves if `show` stops it. */
+  async nudge(state: State, direction: Direction): Promise<void> {
+    if (state.block)
+      await this.#tip(state.block, direction, NUDGE_MS, (t) => NUDGE_ANGLE * Math.sin(t * Math.PI));
+    this.show(state);
+  }
+
+  #roll(block: Block, direction: Direction): Promise<void> {
+    return this.#tip(block, direction, ROLL_MS, (t) => (Math.PI / 2) * t * t * (3 - 2 * t));
+  }
+
+  /** Swings the block around the bottom edge it rolls over. `angle` gives how far, from the progress. */
+  async #tip(block: Block, direction: Direction, ms: number, angle: (progress: number) => number): Promise<void> {
     const far = positionsUnder(block).at(-1)!;
     const pivot = new THREE.Group();
     pivot.position.set(direction === 'R' ? far.x + 1 : block.x, 0, direction === 'D' ? far.y + 1 : block.y);
@@ -220,20 +244,24 @@ export class View {
 
     const axis = direction === 'L' || direction === 'R' ? 'z' : 'x';
     const sign = direction === 'R' || direction === 'U' ? -1 : 1;
-    await this.#tween(ROLL_MS, (t) => (pivot.rotation[axis] = ((sign * Math.PI) / 2) * t * t * (3 - 2 * t)));
+    await this.#tween(ms, (t) => (pivot.rotation[axis] = sign * angle(t)));
   }
 
   #tween(ms: number, update: (progress: number) => void): Promise<void> {
+    if (this.#reducedMotion.matches) {
+      update(1);
+      return Promise.resolve();
+    }
     return new Promise((done) => {
       const start = performance.now();
       const step = () => {
         const progress = Math.min(1, (performance.now() - start) / ms);
         update(progress);
         this.#draw();
-        if (progress < 1) requestAnimationFrame(step);
+        if (progress < 1) this.#frame = requestAnimationFrame(step);
         else done();
       };
-      requestAnimationFrame(step);
+      this.#frame = requestAnimationFrame(step);
     });
   }
 
