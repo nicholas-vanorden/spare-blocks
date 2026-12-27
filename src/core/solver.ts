@@ -1,12 +1,12 @@
 import type { Level } from './level.ts';
-import { initialState, move, type Direction, type State } from './rules.ts';
+import { DIRECTIONS, initialState, move, type Direction, type State } from './rules.ts';
 
 export type SolveResult =
   /** `path` is a shortest list of moves that wins. */
   | { readonly outcome: 'solved'; readonly path: readonly Direction[] }
-  /** Every position was searched, and none of them wins. */
+  /** Every state that can be reached was searched, and none of them wins. */
   | { readonly outcome: 'unsolvable' }
-  /** There are more positions than the limit, so it isn't known whether the level can be solved. */
+  /** More states can be reached than the limit, so it isn't known whether the level can be solved. */
   | { readonly outcome: 'gave-up' };
 
 interface Step {
@@ -15,12 +15,10 @@ interface Step {
   readonly direction: Direction | null;
 }
 
-const DIRECTIONS: readonly Direction[] = ['U', 'D', 'L', 'R'];
-
-/** Identifies a position. It holds the whole state, so it can't miss anything that affects future moves. */
+/** Holds the whole state, so it can't miss anything that affects future moves. */
 const stateKey = (state: State): string => JSON.stringify(state);
 
-/** Searches breadth first, so the first win it finds is a shortest one. `limit` is the most positions to search. */
+/** Searches breadth first, so the first win it finds is a shortest one. `limit` is the most states to search. */
 export function solve(level: Level, limit: number): SolveResult {
   const start = initialState(level);
   const seen = new Set([stateKey(start)]);

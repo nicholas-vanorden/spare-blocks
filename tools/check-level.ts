@@ -1,6 +1,6 @@
 // Checks that levels are valid and can be solved. See "Checking a level" in README.md.
-import { readFile, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readFile, realpath, stat } from 'node:fs/promises';
+import { join, normalize, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import { readLevelIndex } from '../src/core/level-index.ts';
 import { formatError, loadLevel } from '../src/core/load-level.ts';
@@ -41,6 +41,14 @@ async function checkFile(path: string, limit: number): Promise<string | undefine
   return loaded.level.id;
 }
 
+/** Windows and macOS find a file whatever its letter case, but the game's host may not. */
+async function checkLetterCase(folder: string, file: string, indexPath: string): Promise<void> {
+  const actual = relative(await realpath(folder), await realpath(join(folder, file)));
+  const listed = normalize(file);
+  if (actual !== listed && actual.toLowerCase() === listed.toLowerCase())
+    fail(`${indexPath}: lists ${file}, but the file is named ${actual}`);
+}
+
 /** Reports on every level in a folder's index. */
 async function checkFolder(folder: string, limit: number): Promise<void> {
   const indexPath = join(folder, 'index.json');
@@ -54,6 +62,7 @@ async function checkFolder(folder: string, limit: number): Promise<void> {
   for (const file of files) {
     const id = await checkFile(join(folder, file), limit);
     if (id === undefined) continue;
+    await checkLetterCase(folder, file, indexPath);
     const other = fileById.get(id);
     if (other === undefined) fileById.set(id, file);
     else fail(`${indexPath}: ${other} and ${file} have the same id, "${id}"`);

@@ -12,7 +12,7 @@ function load(text: string) {
   return result.level;
 }
 
-/** Three plain tiles in a row, with the start on the left and a goal of `length` on the right. */
+/** Four tiles in a row: the start, two plain tiles and a goal of `length`. */
 const corridor = (length: number) =>
   load(
     JSON.stringify({
@@ -53,12 +53,12 @@ test('a level whose goal needs another length is proven unsolvable', () => {
   expect(solve(corridor(3), LIMIT)).toEqual({ outcome: 'unsolvable' });
 });
 
-test('the solver gives up when there are more positions than its limit', () => {
+test('the solver gives up when there are more states than its limit', () => {
   expect(solve(load(firstRoll), 10)).toEqual({ outcome: 'gave-up' });
 });
 
-// The block can stand on 0 or 3, or lie on 1 and 2, with 2 blocks left or 1: six positions.
-test('a level is only proven unsolvable if every position fits within the limit', () => {
+// The block can stand on 0 or 3, or lie on 1 and 2, with a spare or without: six states.
+test('a level is only proven unsolvable if every state fits within the limit', () => {
   expect(solve(corridor(3), 6)).toEqual({ outcome: 'unsolvable' });
   expect(solve(corridor(3), 5)).toEqual({ outcome: 'gave-up' });
 });
