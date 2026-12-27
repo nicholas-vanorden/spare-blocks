@@ -1,6 +1,6 @@
 import { comparePositions, hasBladeBetween, positionKey, tileAt, type Level, type Position } from './level.ts';
 
-export const DIRECTIONS = ['U', 'D', 'L', 'R'] as const;
+const DIRECTIONS = ['U', 'D', 'L', 'R'] as const;
 export type Direction = (typeof DIRECTIONS)[number];
 
 /** A roll, or a swap to another piece straight after a cut. */
@@ -150,7 +150,10 @@ function divide(level: Level, block: Block): Block[] {
   return pieces;
 }
 
-/** Cuts a block that has just landed. `block` is the piece the player keeps, or all of it if there was no cut. */
+/**
+ * Cuts a block that has just landed. `block` is the piece the player keeps, or all of it if there was no cut. It still
+ * has to settle, so `state` has the block as it was before the roll.
+ */
 function cut(level: Level, state: State, landed: Block): MoveResult & { readonly block: Block } {
   const pieces = landed.orientation === 'standing' ? [landed] : divide(level, landed);
   const before = { ...state, swapPieces: [] };
@@ -227,7 +230,7 @@ function hitsCeiling(level: Level, before: Block, after: Block): boolean {
   return [...positionsUnder(before), ...positionsUnder(after)].some(({ x, y }) => tileAt(level, x, y)?.type === 'low-ceiling');
 }
 
-/** Returns why a roll is refused, or null if it is allowed or the level has ended. The first in `RefusalReason` that applies. */
+/** Returns why a roll is refused, or null if it is allowed or the level has ended. A blade comes first, then an obstacle. */
 export function refusalReason(level: Level, state: State, direction: Direction): RefusalReason | null {
   if (state.status !== 'playing' || !state.block) return null;
   if (hitsBlade(level, state.block, direction)) return 'blade';
@@ -238,11 +241,12 @@ export function refusalReason(level: Level, state: State, direction: Direction):
 
 /** What happens to a block once any cut is made. */
 function settle(level: Level, state: State, block: Block): MoveResult {
+  const withoutSwap = { ...state, swapPieces: [] };
   if (isOnGoal(level, block))
-    return { state: { ...state, block, swapPieces: [], status: 'won' }, events: [{ type: 'won', block }] };
-  const removed = remove(level, state, block);
+    return { state: { ...withoutSwap, block, status: 'won' }, events: [{ type: 'won', block }] };
+  const removed = remove(level, withoutSwap, block);
   if (!removed) return attach(level, state, block);
-  const next = useUpBlock(level, { ...removed.state, swapPieces: [] });
+  const next = useUpBlock(level, removed.state);
   return { state: next.state, events: [...removed.events, ...next.events] };
 }
 

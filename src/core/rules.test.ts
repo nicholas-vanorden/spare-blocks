@@ -420,14 +420,6 @@ const bladesRightOf = (...columns: number[]): Blade[] => columns.map((x) => ({ x
 // From 4, 4 a block of length 4 covers 5, 4 to 8, 4 after R.
 test.each<[string, number, Blade[], Block, Position[], Block[]]>([
   ['keeps the longest piece', 3, bladesRightOf(5), { x: 6, y: 4, orientation: 'x', length: 2 }, [{ x: 5, y: 4 }], [cube(5, 4)]],
-  [
-    'leaves a longer piece as several loose cubes',
-    5,
-    bladesRightOf(2),
-    { x: 0, y: 4, orientation: 'x', length: 3 },
-    [{ x: 3, y: 4 }, { x: 4, y: 4 }],
-    [{ x: 3, y: 4, orientation: 'x', length: 2 }],
-  ],
   ['keeps the piece with the lowest x in a tie', 2, bladesRightOf(5), cube(5, 4), [{ x: 6, y: 4 }], [cube(6, 4)]],
   [
     'at two blades leaves two pieces',
@@ -439,11 +431,20 @@ test.each<[string, number, Blade[], Block, Position[], Block[]]>([
   ],
 ])('a cut %s', (_, startLength, blades, block, looseCubes, swapPieces) => {
   const level = board({ blades, startLength });
-  // A block of length 5 only fits in the row when it stands in the last column and rolls left, onto 0 to 4.
-  const before = startLength === 5 ? { ...initialState(level), block: { x: 5, y: 4, orientation: 'standing' as const, length: 5 } } : initialState(level);
-  expect(move(level, before, startLength === 5 ? 'L' : 'R')).toEqual({
+  expect(play(level, 'R')).toEqual({
     state: { block, blocksLeft: 1, elevations: {}, looseCubes, swapPieces, status: 'playing' },
     events: [{ type: 'cut' }],
+  });
+});
+
+test('a cut-off piece longer than 1 becomes several loose cubes', () => {
+  // From 5, 4 the block rolls left onto 0, 4 to 4, 4.
+  const level = board({ blades: bladesRightOf(2) });
+  const block: Block = { x: 5, y: 4, orientation: 'standing', length: 5 };
+  expect(move(level, { ...initialState(level), block }, 'L')!.state).toMatchObject({
+    block: { x: 0, y: 4, orientation: 'x', length: 3 },
+    looseCubes: [{ x: 3, y: 4 }, { x: 4, y: 4 }],
+    swapPieces: [{ x: 3, y: 4, orientation: 'x', length: 2 }],
   });
 });
 
@@ -536,9 +537,13 @@ test('repeated swaps cycle through every piece', () => {
   expect(state).toEqual(afterCut);
 });
 
-test('swapping is refused without a cut, and once the block rolls after one', () => {
-  const level = board({ startLength: 3, blades: bladesRightOf(5) });
+test('swapping is refused without a cut', () => {
+  const level = board();
   expect(move(level, initialState(level), 'swap')).toBeNull();
+});
+
+test('swapping is refused once the block rolls after a cut', () => {
+  const level = board({ startLength: 3, blades: bladesRightOf(5) });
   const { state } = play(level, 'RD');
   expect(state).toMatchObject({ block: { x: 6, y: 5 }, looseCubes: [{ x: 5, y: 4 }], swapPieces: [] });
   expect(move(level, state, 'swap')).toBeNull();
