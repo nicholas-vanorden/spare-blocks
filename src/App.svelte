@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte';
   import type { Level } from './core/level';
   import { formatError } from './core/load-level';
-  import { initialState, move, type Direction, type GameEvent, type MoveResult, type State } from './core/rules';
+  import { initialState, move, refusalReason, type Direction, type GameEvent, type MoveResult, type State } from './core/rules';
   import { fetchLevels, type LevelEntry } from './level-source';
   import { View } from './view';
 
@@ -13,6 +13,7 @@
   /** The shortest swipe that rolls the block, in pixels. */
   const MIN_SWIPE = 24;
   const HELP = 'Arrow keys or swipe to roll.';
+  const NO_ROOM = 'There’s no room to tip under the low ceiling.';
   const DIRECTIONS: Partial<Record<string, Direction>> = {
     ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R',
     w: 'U', s: 'D', a: 'L', d: 'R',
@@ -114,7 +115,7 @@
       moves = history.length - 1;
       message = describe(result);
     } else {
-      await refuse(view, before, direction);
+      await refuse(level, view, before, direction);
     }
     // Undoing or restarting stops the animation, and then nothing from here on runs.
     animating = false;
@@ -122,8 +123,8 @@
     if (next) void roll(next);
   }
 
-  async function refuse(view: View, state: State, direction: Direction) {
-    message = HELP;
+  async function refuse(level: Level, view: View, state: State, direction: Direction) {
+    message = refusalReason(level, state, direction) === 'low-ceiling' ? NO_ROOM : HELP;
     await view.nudge(state, direction);
   }
 

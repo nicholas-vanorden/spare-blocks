@@ -35,6 +35,9 @@ export type GameEvent =
   /** The next block appeared on the start. */
   | { readonly type: 'spawned' };
 
+/** Why a roll is refused. An obstacle is a raised tile or a loose cube. */
+export type RefusalReason = 'obstacle' | 'low-ceiling';
+
 export interface MoveResult {
   readonly state: State;
   readonly events: readonly GameEvent[];
@@ -141,11 +144,24 @@ function isSolid(level: Level, state: State, position: Position): boolean {
   return isObstacle || state.looseCubes.some(isAt(position));
 }
 
-/** Returns the outcome of a roll, or null if it is refused. */
-export function move(level: Level, state: State, direction: Direction): MoveResult | null {
+/** Whether a roll involves standing under a low ceiling, where only a block of length 1 fits. */
+function hitsCeiling(level: Level, before: Block, after: Block): boolean {
+  if (before.length === 1 || (before.orientation !== 'standing' && after.orientation !== 'standing')) return false;
+  return [...positionsUnder(before), ...positionsUnder(after)].some(({ x, y }) => tileAt(level, x, y)?.type === 'low-ceiling');
+}
+
+/** Returns why a roll is refused, or null if it is allowed or the level has ended. An obstacle comes before a ceiling. */
+export function refusalReason(level: Level, state: State, direction: Direction): RefusalReason | null {
   if (state.status !== 'playing' || !state.block) return null;
   const block = rolled(state.block, direction);
-  if (positionsUnder(block).some((position) => isSolid(level, state, position))) return null;
+  if (positionsUnder(block).some((position) => isSolid(level, state, position))) return 'obstacle';
+  return hitsCeiling(level, state.block, block) ? 'low-ceiling' : null;
+}
+
+/** Returns the outcome of a roll, or null if it is refused. */
+export function move(level: Level, state: State, direction: Direction): MoveResult | null {
+  if (state.status !== 'playing' || !state.block || refusalReason(level, state, direction)) return null;
+  const block = rolled(state.block, direction);
   if (isOnGoal(level, block)) return { state: { ...state, block, status: 'won' }, events: [{ type: 'won', block }] };
   if (positionsUnder(block).some(({ x, y }) => !tileAt(level, x, y))) return useUpBlock(level, state, { type: 'lost', block });
   const elevations = sink(state, block);

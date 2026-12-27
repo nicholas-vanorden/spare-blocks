@@ -6,6 +6,7 @@ export interface Position {
 export type Tile =
   | (Position & { readonly type: 'plain'; readonly elevation: number })
   | (Position & { readonly type: 'start' })
+  | (Position & { readonly type: 'low-ceiling' })
   | (Position & { readonly type: 'goal'; readonly length: number });
 
 export interface Level {

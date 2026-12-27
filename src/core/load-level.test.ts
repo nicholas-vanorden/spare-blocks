@@ -69,6 +69,12 @@ test('a plain tile can be lowered or raised, and is flush by default', () => {
   expect(tileAt(level, 3, 1)).toEqual({ x: 3, y: 1, type: 'plain', elevation: 20 });
 });
 
+test('a low ceiling tile loads', () => {
+  const file: Json = validFile();
+  file.floors[0].tiles.push({ x: 2, y: 1, type: 'low-ceiling' });
+  expect(tileAt(loadValid(file), 2, 1)).toEqual({ x: 2, y: 1, type: 'low-ceiling' });
+});
+
 test('any tile can have an elevation of 0', () => {
   const file: Json = validFile();
   for (const tile of file.floors[0].tiles) tile.elevation = 0;
@@ -143,6 +149,16 @@ test.each<[string, (file: Json, tiles: Json[]) => void, string]>([
   ['an elevation above 20', (_, t) => (t[1]!.elevation = 21), 'floors[0].tiles[1].elevation: must be a whole number from -20 to 20'],
   ['a lowered start', (_, t) => (t[0]!.elevation = -1), 'floors[0].tiles[0].elevation: must be 0 on a start tile'],
   ['a raised goal', (_, t) => (t[2]!.elevation = 1), 'floors[0].tiles[2].elevation: must be 0 on a goal tile'],
+  [
+    'a raised low ceiling tile',
+    (_, t) => t.push({ x: 2, y: 1, type: 'low-ceiling', elevation: 1 }),
+    'floors[0].tiles[3].elevation: must be 0 on a low-ceiling tile',
+  ],
+  [
+    'an unknown low ceiling property',
+    (_, t) => t.push({ x: 2, y: 1, type: 'low-ceiling', height: 1 }),
+    'floors[0].tiles[3].height: is not a known property of a low-ceiling tile',
+  ],
   ['a goal without a length', (_, t) => delete t[2]!.length, 'floors[0].tiles[2].length: is missing'],
   ['a goal length of 0', (_, t) => (t[2]!.length = 0), 'floors[0].tiles[2].length: must be a whole number from 1 to 20'],
   ['a goal length over 20', (_, t) => (t[2]!.length = 21), 'floors[0].tiles[2].length: must be a whole number from 1 to 20'],
@@ -158,6 +174,14 @@ test.each<[string, (file: Json, tiles: Json[]) => void, string]>([
   ['an unknown loose cube property', (f) => (f.floors[0].looseCubes = [{ x: 1, y: 1, color: 'pink' }]), 'floors[0].looseCubes[0].color: is not a known property of a loose cube'],
   ['a loose cube on the start', (f) => (f.floors[0].looseCubes = [{ x: 0, y: 1 }]), 'floors[0].looseCubes[0]: must be on a plain tile with an elevation of 0, but x 0, y 1 is a start tile'],
   ['a loose cube on the goal', (f) => (f.floors[0].looseCubes = [{ x: 4, y: 2 }]), 'floors[0].looseCubes[0]: must be on a plain tile with an elevation of 0, but x 4, y 2 is a goal tile'],
+  [
+    'a loose cube under a low ceiling',
+    (f, t) => {
+      t.push({ x: 2, y: 1, type: 'low-ceiling' });
+      f.floors[0].looseCubes = [{ x: 2, y: 1 }];
+    },
+    'floors[0].looseCubes[0]: must be on a plain tile with an elevation of 0, but x 2, y 1 is a low-ceiling tile',
+  ],
   ['a loose cube on empty space', (f) => (f.floors[0].looseCubes = [{ x: 9, y: 9 }]), 'floors[0].looseCubes[0]: must be on a plain tile with an elevation of 0, but x 9, y 9 is empty space'],
   [
     'two loose cubes in one position',

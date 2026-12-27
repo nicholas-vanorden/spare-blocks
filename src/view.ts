@@ -12,6 +12,7 @@ const COLOR = {
   goal: 0x2a1430,
   goalRim: 0xd3224a,
   raisedTile: 0x5b2a4a,
+  lowCeiling: 0x5b2a4a,
   pitWall: 0x7a3f4a,
   pitBottom: 0x64303f,
   deepPitBottom: 0x43203a,
@@ -27,6 +28,8 @@ const NUDGE_MS = 130;
 const FALL_DISTANCE = 14;
 const SPAWN_HEIGHT = 6;
 const RAISED_TILE_HEIGHT = 0.8;
+const CEILING_TOP = 1.4;
+const CEILING_THICKNESS = 0.26;
 const HOP_HEIGHT = 0.22;
 /** How far a refused roll tips the block, in radians. */
 const NUDGE_ANGLE = 0.12;
@@ -102,6 +105,13 @@ export class View {
     goal: material(COLOR.goal),
     goalRim: material(COLOR.goalRim),
     raisedTile: material(COLOR.raisedTile),
+    lowCeiling: new THREE.MeshStandardMaterial({
+      color: COLOR.lowCeiling,
+      roughness: 0.62,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+    }),
     pitWall: material(COLOR.pitWall),
     pitBottom: material(COLOR.pitBottom),
     deepPitBottom: material(COLOR.deepPitBottom),
@@ -110,6 +120,7 @@ export class View {
   };
   readonly #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   #level: Level;
+  #raisedTileHeight = RAISED_TILE_HEIGHT;
   /** The next frame of the animation in progress. */
   #frame = 0;
 
@@ -140,6 +151,8 @@ export class View {
     const { width, height } = level;
     this.#sun.position.set(width / 2 - 5, 13, height / 2 + 4);
     this.#sun.target.position.set(width / 2, 0, height / 2);
+    const hasCeiling = [...level.tiles.values()].some(({ type }) => type === 'low-ceiling');
+    this.#raisedTileHeight = hasCeiling ? CEILING_TOP : RAISED_TILE_HEIGHT; // Walls reach up to the ceilings.
     const { lid } = this.#materials;
     lid.map?.dispose();
     for (const tile of level.tiles.values()) if (tile.type === 'goal') lid.map = lidTexture(tile.length);
@@ -262,6 +275,7 @@ export class View {
     this.#moving.position.y = status === 'won' && block ? -block.length : 0; // A winning block fills the goal.
     for (const tile of this.#level.tiles.values()) {
       if (tile.type === 'goal') this.#addGoal(tile, status === 'won' || block?.length === tile.length);
+      else if (tile.type === 'low-ceiling') this.#addLowCeiling(tile);
       else if (tile.type === 'start' || tile.elevation === 0) this.#addFlush(tile);
       else if (tile.elevation > 0) this.#addRaised(tile);
       else this.#addPit(tile, -tile.elevation, elevations[positionKey(tile.x, tile.y)]!);
@@ -278,8 +292,16 @@ export class View {
   }
 
   #addRaised({ x, y }: Position): void {
-    const middle = RAISED_TILE_HEIGHT / 2 - 0.22;
-    this.#addBox(this.#materials.raisedTile, [x + 0.5, middle, y + 0.5], [1, RAISED_TILE_HEIGHT + 0.44, 1]);
+    const height = this.#raisedTileHeight;
+    const middle = height / 2 - 0.22;
+    this.#addBox(this.#materials.raisedTile, [x + 0.5, middle, y + 0.5], [1, height + 0.44, 1]);
+  }
+
+  /** See-through, so that a block under it stays visible. */
+  #addLowCeiling({ x, y }: Position): void {
+    this.#addFlush({ x, y });
+    const middle = CEILING_TOP - CEILING_THICKNESS / 2;
+    this.#addBox(this.#materials.lowCeiling, [x + 0.5, middle, y + 0.5], [1, CEILING_THICKNESS, 1]).castShadow = false;
   }
 
   /** A pit of the given original depth, filled up to `elevation` by sunk blocks. Neighboring pits share one opening. */

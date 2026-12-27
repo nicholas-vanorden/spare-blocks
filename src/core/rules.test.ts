@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { positionKey, type Level, type Position, type Tile } from './level.ts';
-import { initialState, move, type Block, type Direction, type GameEvent, type State } from './rules.ts';
+import { initialState, move, refusalReason, type Block, type Direction, type GameEvent, type State } from './rules.ts';
 
 /** A `size` by `size` board of plain tiles, with the start in the middle and the goal in the bottom right corner. */
 function board({
@@ -11,6 +11,7 @@ function board({
   empty = [] as Position[],
   elevations = {} as Record<string, number>,
   looseCubes = [] as Position[],
+  lowCeilings = [] as Position[],
 } = {}): Level {
   const middle = Math.floor(size / 2);
   const tiles = new Map<string, Tile>();
@@ -18,6 +19,7 @@ function board({
   tiles.set(positionKey(middle, middle), { x: middle, y: middle, type: 'start' });
   tiles.set(positionKey(size - 1, size - 1), { x: size - 1, y: size - 1, type: 'goal', length: goalLength });
   for (const { x, y } of empty) tiles.delete(positionKey(x, y));
+  for (const { x, y } of lowCeilings) tiles.set(positionKey(x, y), { x, y, type: 'low-ceiling' });
   for (const [key, elevation] of Object.entries(elevations)) {
     const { x, y } = tiles.get(key)!;
     tiles.set(key, { x, y, type: 'plain', elevation });
@@ -313,4 +315,52 @@ test('a block that sinks does not attach a loose cube next to it', () => {
 test('a block that bridges a pit attaches a loose cube at its end', () => {
   const { state } = play(board({ elevations: { '5,4': -1 }, looseCubes: [{ x: 7, y: 4 }] }), 'R');
   expect(state).toMatchObject({ block: { x: 5, y: 4, length: 3 }, elevations: { '5,4': -1 }, looseCubes: [] });
+});
+
+// From 4, 4 a block of length 2 lies on 5, 4 and 6, 4 after R, and stands on 7, 4 after RR.
+test.each<[string, string, Position]>([
+  ['stands up under a low ceiling', 'RR', { x: 7, y: 4 }],
+  ['tips over with its near end under one', 'R', { x: 5, y: 4 }],
+  ['tips over with its far end under one', 'R', { x: 6, y: 4 }],
+])('a roll in which the block %s is refused', (_, moves, ceiling) => {
+  const level = board({ lowCeilings: [ceiling] });
+  expect(move(level, play(level, moves.slice(0, -1)).state, moves.at(-1) as Direction)).toBeNull();
+});
+
+test('a block lying partly under a low ceiling cannot stand up beyond it', () => {
+  const level = board({ lowCeilings: [{ x: 4, y: 4 }] });
+  const block: Block = { x: 4, y: 4, orientation: 'x', length: 2 };
+  expect(move(level, { ...initialState(level), block }, 'R')).toBeNull();
+});
+
+test('a lying block can roll sideways under low ceilings and out again', () => {
+  const lowCeilings = [{ x: 5, y: 5 }, { x: 5, y: 6 }];
+  expect(play(board({ lowCeilings }), 'DR').state.block).toEqual({ x: 5, y: 5, orientation: 'y', length: 2 });
+  expect(play(board({ lowCeilings }), 'DRR').state.block).toEqual({ x: 6, y: 5, orientation: 'y', length: 2 });
+});
+
+test('a block of length 1 is not restricted by low ceilings', () => {
+  const level = board({ startLength: 1, lowCeilings: [{ x: 5, y: 4 }, { x: 6, y: 4 }] });
+  expect(play(level, 'RRR').state.block).toEqual({ x: 7, y: 4, orientation: 'standing', length: 1 });
+});
+
+const nearCeiling = { x: 5, y: 4 };
+test.each<[string, string | null, Parameters<typeof board>[0]]>([
+  ['clear floor', null, {}],
+  ['empty space', null, { size: 3 }],
+  ['a low ceiling', 'low-ceiling', { lowCeilings: [nearCeiling] }],
+  ['a raised tile', 'obstacle', { elevations: { '6,4': 1 } }],
+  ['a loose cube', 'obstacle', { looseCubes: [{ x: 6, y: 4 }] }],
+  ['a raised tile as well as a low ceiling', 'obstacle', { lowCeilings: [nearCeiling], elevations: { '6,4': 1 } }],
+  ['a loose cube as well as a low ceiling', 'obstacle', { lowCeilings: [nearCeiling], looseCubes: [{ x: 6, y: 4 }] }],
+])('a roll onto %s has the refusal reason %s, and is refused only if there is one', (_, reason, options) => {
+  const level = board(options);
+  expect(refusalReason(level, initialState(level), 'R')).toBe(reason);
+  expect(move(level, initialState(level), 'R') === null).toBe(reason !== null);
+});
+
+test('there is no reason for a refusal once the level has ended', () => {
+  const level = board({ size: 7, lowCeilings: [{ x: 6, y: 5 }] });
+  const block: Block = { x: 6, y: 6, orientation: 'standing', length: 2 };
+  expect(refusalReason(level, { ...initialState(level), block, status: 'won' }, 'U')).toBeNull();
 });

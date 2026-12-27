@@ -39,6 +39,10 @@ _Avoid_: Hole (that is the goal)
 A **Plain tile** whose **Elevation** is above zero. It is an obstacle.
 _Avoid_: Wall, step
 
+**Low ceiling**:
+A tile that a **Block** longer than one **Cube** can only cross by rolling sideways, because there is no room under it to stand or tip.
+_Avoid_: Tunnel, roof
+
 **Core level**:
 A level that ships with the game.
 _Avoid_: Default level, built-in level
