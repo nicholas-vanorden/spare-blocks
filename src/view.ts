@@ -1,0 +1,257 @@
+// Draws a game state and animates moves. The rules decide every outcome; this only shows it.
+import * as THREE from 'three';
+import { type Level, type Position, type Tile } from './core/level';
+import { positionsUnder, type Block, type Direction, type MoveResult, type State } from './core/rules';
+
+const COLOR = {
+  tile: 0xfff3d6,
+  tileAlternate: 0xf7e3b5,
+  tileSide: 0x9c5a3c,
+  block: 0xd3224a,
+  goal: 0x2a1430,
+  goalRim: 0xd3224a,
+};
+
+const ROLL_MS = 170;
+const FALL_MS = 420;
+const SINK_INTO_GOAL_MS = 300;
+const SPAWN_MS = 280;
+const FALL_DISTANCE = 14;
+const SPAWN_HEIGHT = 6;
+
+const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+
+const material = (color: number, roughness = 0.62) => new THREE.MeshStandardMaterial({ color, roughness });
+
+/** A cube with rounded edges, slightly smaller than its position so that the cubes of a block stay distinct. */
+function cubeGeometry(): THREE.BufferGeometry {
+  const r = 0.4;
+  const square = new THREE.Shape();
+  square.moveTo(-r, -r);
+  square.lineTo(r, -r);
+  square.lineTo(r, r);
+  square.lineTo(-r, r);
+  square.closePath();
+  const bevel = { bevelEnabled: true, bevelSize: 0.085, bevelThickness: 0.085, bevelSegments: 3 };
+  return new THREE.ExtrudeGeometry(square, { depth: 2 * r, ...bevel }).translate(0, 0, -r);
+}
+
+const cssColor = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
+
+/** The goal's lid, with one bar for each cube of the length it needs. */
+function lidTexture(length: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const c = canvas.getContext('2d')!;
+  c.fillStyle = cssColor(COLOR.goalRim);
+  c.fillRect(0, 0, 128, 128);
+  c.fillStyle = cssColor(COLOR.tile);
+  const pitch = Math.min(30, 120 / length); // Bars get thinner when many must fit.
+  const bar = (pitch * 22) / 30;
+  const top = 64 - (length * pitch - (pitch - bar)) / 2;
+  for (let i = 0; i < length; i++) c.fillRect(38, top + i * pitch, 52, bar);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+export class View {
+  readonly #renderer: THREE.WebGLRenderer;
+  readonly #scene = new THREE.Scene();
+  readonly #camera = new THREE.PerspectiveCamera(28, 1, 0.1, 200);
+  readonly #sun = new THREE.DirectionalLight(0xfff4e0, 2.5);
+  readonly #board = new THREE.Group();
+  /** Holds the block in play and anything falling. */
+  readonly #moving = new THREE.Group();
+  readonly #cube = cubeGeometry();
+  readonly #box = new THREE.BoxGeometry(1, 1, 1);
+  readonly #materials = {
+    tile: material(COLOR.tile),
+    tileAlternate: material(COLOR.tileAlternate),
+    tileSide: material(COLOR.tileSide),
+    block: material(COLOR.block, 0.42),
+    goal: material(COLOR.goal),
+    goalRim: material(COLOR.goalRim),
+    lid: new THREE.MeshStandardMaterial({ roughness: 0.6 }),
+  };
+  #level: Level;
+
+  constructor(canvas: HTMLCanvasElement, level: Level) {
+    this.#renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    this.#renderer.shadowMap.enabled = true;
+    this.#renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.#renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+
+    const { shadow } = this.#sun;
+    this.#sun.castShadow = true;
+    shadow.mapSize.set(2048, 2048);
+    shadow.bias = -0.0006;
+    shadow.normalBias = 0.02;
+    Object.assign(shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, far: 40 });
+    this.#scene.add(new THREE.HemisphereLight(0xffffff, 0xe0a060, 1.7), this.#sun, this.#sun.target);
+    this.#scene.add(this.#board, this.#moving);
+    this.#level = level;
+    this.load(level);
+  }
+
+  /** Prepares for another level. Call `show` afterwards to draw it. */
+  load(level: Level): void {
+    this.#level = level;
+    const { width, height } = level;
+    this.#sun.position.set(width / 2 - 5, 13, height / 2 + 4);
+    this.#sun.target.position.set(width / 2, 0, height / 2);
+    const { lid } = this.#materials;
+    lid.map?.dispose();
+    for (const tile of level.tiles.values()) if (tile.type === 'goal') lid.map = lidTexture(tile.length);
+    this.fit();
+  }
+
+  /** Sizes the drawing to the canvas and moves the camera to where the whole board is visible. */
+  fit(): void {
+    const canvas = this.#renderer.domElement;
+    const { clientWidth, clientHeight } = canvas;
+    if (!clientWidth || !clientHeight) return;
+    const camera = this.#camera;
+    this.#renderer.setSize(clientWidth, clientHeight, false);
+    camera.aspect = clientWidth / clientHeight;
+    camera.updateProjectionMatrix();
+
+    const { width, height, startLength } = this.#level;
+    const top = Math.max(1.6, startLength - 0.4); // Leaves room for a long block standing at the back.
+    const direction = new THREE.Vector3(0.26, 1.25, 1).normalize();
+    const middle = new THREE.Vector3(width / 2, 0, height / 2);
+    const corners = [0, width].flatMap((x) =>
+      [0, height].flatMap((z) => [-0.6, top].map((y) => new THREE.Vector3(x, y, z))),
+    );
+    for (let distance = 6; distance < 90; distance += 0.4) {
+      camera.position.copy(middle).addScaledVector(direction, distance);
+      camera.lookAt(middle);
+      camera.updateMatrixWorld();
+      const visible = corners.every((corner) => {
+        const { x, y } = corner.clone().project(camera);
+        return Math.abs(x) <= 0.95 && Math.abs(y) <= 0.93;
+      });
+      if (visible) break;
+    }
+    this.#draw();
+  }
+
+  /** Draws a state from scratch. */
+  show(state: State): void {
+    this.#build(state);
+    this.#draw();
+  }
+
+  /** Animates a roll from `before`, ending with the resulting state on screen. */
+  async play(before: State, { state, events }: MoveResult, direction: Direction): Promise<void> {
+    if (before.block) await this.#roll(before.block, direction);
+
+    for (const event of events) {
+      if (event.type === 'spawned') {
+        this.#build(state);
+        await this.#tween(SPAWN_MS, (t) => (this.#moving.position.y = SPAWN_HEIGHT * (1 - t) ** 2));
+      } else {
+        const won = event.type === 'won';
+        this.#build({ ...state, block: event.block });
+        const distance = won ? event.block.length : FALL_DISTANCE;
+        await this.#tween(won ? SINK_INTO_GOAL_MS : FALL_MS, (t) => (this.#moving.position.y = -distance * t * t));
+      }
+    }
+    this.show(state);
+  }
+
+  /** Swings the block around the bottom edge it rolls over. */
+  async #roll(block: Block, direction: Direction): Promise<void> {
+    const far = positionsUnder(block).at(-1)!;
+    const pivot = new THREE.Group();
+    pivot.position.set(direction === 'R' ? far.x + 1 : block.x, 0, direction === 'D' ? far.y + 1 : block.y);
+    const mesh = this.#blockMesh(block);
+    mesh.position.copy(pivot.position).negate();
+    pivot.add(mesh);
+    this.#moving.clear();
+    this.#moving.add(pivot);
+
+    const axis = direction === 'L' || direction === 'R' ? 'z' : 'x';
+    const sign = direction === 'R' || direction === 'U' ? -1 : 1;
+    await this.#tween(ROLL_MS, (t) => (pivot.rotation[axis] = ((sign * Math.PI) / 2) * t * t * (3 - 2 * t)));
+  }
+
+  #tween(ms: number, update: (progress: number) => void): Promise<void> {
+    return new Promise((done) => {
+      const start = performance.now();
+      const step = () => {
+        const progress = Math.min(1, (performance.now() - start) / ms);
+        update(progress);
+        this.#draw();
+        if (progress < 1) requestAnimationFrame(step);
+        else done();
+      };
+      requestAnimationFrame(step);
+    });
+  }
+
+  #draw(): void {
+    this.#renderer.render(this.#scene, this.#camera);
+  }
+
+  #build({ block, status }: State): void {
+    this.#board.clear();
+    this.#moving.clear();
+    this.#moving.position.y = status === 'won' && block ? -block.length : 0; // A winning block fills the goal.
+    for (const tile of this.#level.tiles.values()) {
+      if (tile.type === 'goal') this.#addGoal(tile, status === 'won' || block?.length === tile.length);
+      else this.#addPlain(tile);
+    }
+    if (block) this.#moving.add(this.#blockMesh(block));
+  }
+
+  #addPlain({ x, y }: Position): void {
+    const top = (x + y) % 2 ? this.#materials.tile : this.#materials.tileAlternate;
+    this.#addBox(top, [x + 0.5, -0.06, y + 0.5], [0.97, 0.12, 0.97]);
+    this.#addBox(this.#materials.tileSide, [x + 0.5, -0.28, y + 0.5], [0.97, 0.32, 0.97]);
+  }
+
+  /** The goal is a hole. It is open when the block in play has the right length, and otherwise has a lid showing it. */
+  #addGoal({ x, y, length }: Extract<Tile, { type: 'goal' }>, open: boolean): void {
+    const { goal, goalRim, lid } = this.#materials;
+    const middleX = x + 0.5;
+    const middleZ = y + 0.5;
+    this.#addBox(goal, [middleX, -length - 0.05, middleZ], [1, 0.1, 1]);
+    for (const [dx, dz] of SIDES) {
+      const wall = [middleX + dx * 0.47, -length / 2 - 0.02, middleZ + dz * 0.47] as const;
+      this.#addBox(goal, wall, [dx ? 0.06 : 1, length, dz ? 0.06 : 1]);
+      const rim = [middleX + dx * 0.46, 0.005, middleZ + dz * 0.46] as const;
+      this.#addBox(goalRim, rim, [dx ? 0.08 : 1, 0.05, dz ? 0.08 : 1]);
+    }
+    if (open) return;
+    this.#addBox(lid, [middleX, -0.05, middleZ], [0.86, 0.08, 0.86]).castShadow = false;
+  }
+
+  #addBox(
+    boxMaterial: THREE.Material,
+    position: readonly [number, number, number],
+    size: readonly [number, number, number],
+  ): THREE.Mesh {
+    const mesh = new THREE.Mesh(this.#box, boxMaterial);
+    mesh.position.set(...position);
+    mesh.scale.set(...size);
+    mesh.castShadow = mesh.receiveShadow = true;
+    this.#board.add(mesh);
+    return mesh;
+  }
+
+  #blockMesh(block: Block): THREE.Group {
+    const group = new THREE.Group();
+    for (let i = 0; i < block.length; i++) {
+      const mesh = new THREE.Mesh(this.#cube, this.#materials.block);
+      mesh.position.set(
+        block.x + 0.5 + (block.orientation === 'x' ? i : 0),
+        0.5 + (block.orientation === 'standing' ? i : 0),
+        block.y + 0.5 + (block.orientation === 'y' ? i : 0),
+      );
+      mesh.castShadow = mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    return group;
+  }
+}

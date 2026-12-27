@@ -1,0 +1,121 @@
+import { expect, test } from 'vitest';
+import { tileAt } from './level';
+import { loadLevel } from './load-level';
+
+const validFile = () => ({
+  formatVersion: 1,
+  id: 'tiny',
+  name: 'Tiny',
+  tip: 'Roll right.',
+  blocks: 2,
+  startLength: 3,
+  floors: [
+    {
+      tiles: [
+        { x: 0, y: 1, type: 'start' },
+        { x: 1, y: 1, type: 'plain' },
+        { x: 4, y: 2, type: 'goal', length: 3 },
+      ],
+    },
+  ],
+});
+
+function loadValid(file: unknown) {
+  const result = loadLevel(JSON.stringify(file));
+  if (!result.ok) throw new Error(JSON.stringify(result.errors));
+  return result.level;
+}
+
+test('a valid file loads', () => {
+  const level = loadValid(validFile());
+  expect(level).toMatchObject({
+    id: 'tiny',
+    name: 'Tiny',
+    tip: 'Roll right.',
+    blocks: 2,
+    startLength: 3,
+    width: 5,
+    height: 3,
+    start: { x: 0, y: 1 },
+  });
+  expect(tileAt(level, 1, 1)?.type).toBe('plain');
+  expect(tileAt(level, 4, 2)).toEqual({ x: 4, y: 2, type: 'goal', length: 3 });
+  expect(tileAt(level, 0, 0)).toBeUndefined();
+});
+
+test('the starting length defaults to 2', () => {
+  const { startLength: _, ...file } = validFile();
+  expect(loadValid(file).startLength).toBe(2);
+});
+
+type Json = Record<string, any>;
+
+/** The errors for a valid file after `change` has broken it, as "path: message". */
+function errorsAfter(change: (file: Json, tiles: Json[]) => void): string[] {
+  const file: Json = validFile();
+  change(file, file.floors[0].tiles);
+  const result = loadLevel(JSON.stringify(file));
+  return result.ok ? [] : result.errors.map((e) => `${e.path}: ${e.message}`);
+}
+
+test('text that is not JSON is an error', () => {
+  const result = loadLevel('{ "id": ');
+  expect(result).toMatchObject({ ok: false, errors: [{ path: '', message: expect.stringMatching(/^not valid JSON/) }] });
+});
+
+test.each(['null', '[]', '"level"', '3'])('a file containing just %s is an error', (text) => {
+  expect(loadLevel(text)).toEqual({ ok: false, errors: [{ path: '', message: 'must be an object' }] });
+});
+
+test.each<[string, (file: Json, tiles: Json[]) => void, string]>([
+  ['a missing format version', (f) => delete f.formatVersion, 'formatVersion: is missing'],
+  ['an unknown format version', (f) => (f.formatVersion = 2), 'formatVersion: must be 1, but is 2'],
+  ['a missing id', (f) => delete f.id, 'id: is missing'],
+  ['an empty id', (f) => (f.id = ''), 'id: must be text that is not empty'],
+  ['a non-text id', (f) => (f.id = 7), 'id: must be text that is not empty'],
+  ['a missing name', (f) => delete f.name, 'name: is missing'],
+  ['a non-text tip', (f) => (f.tip = null), 'tip: must be text that is not empty'],
+  ['missing blocks', (f) => delete f.blocks, 'blocks: is missing'],
+  ['no blocks', (f) => (f.blocks = 0), 'blocks: must be a whole number of at least 1'],
+  ['a fraction of a block', (f) => (f.blocks = 1.5), 'blocks: must be a whole number of at least 1'],
+  ['a start length of 0', (f) => (f.startLength = 0), 'startLength: must be a whole number of at least 1'],
+  ['a start length in text', (f) => (f.startLength = '2'), 'startLength: must be a whole number of at least 1'],
+  ['an unknown level property', (f) => (f.author = 'me'), 'author: is not a known property'],
+  ['missing floors', (f) => delete f.floors, 'floors: is missing'],
+  ['floors that are not a list', (f) => (f.floors = {}), 'floors: must be a list'],
+  ['no floors', (f) => (f.floors = []), 'floors: must contain exactly one floor, but has 0'],
+  ['two floors', (f) => f.floors.push(f.floors[0]), 'floors: must contain exactly one floor, but has 2'],
+  ['a floor that is not an object', (f) => (f.floors = [1]), 'floors[0]: must be an object'],
+  ['an unknown floor property', (f) => (f.floors[0].lava = []), 'floors[0].lava: is not a known property'],
+  ['missing tiles', (f) => delete f.floors[0].tiles, 'floors[0].tiles: is missing'],
+  ['tiles that are not a list', (f) => (f.floors[0].tiles = 'S#G'), 'floors[0].tiles: must be a list'],
+  ['a tile that is not an object', (_, t) => t.push(null as any), 'floors[0].tiles[3]: must be an object'],
+  ['a tile without x', (_, t) => delete t[1]!.x, 'floors[0].tiles[1].x: is missing'],
+  ['a negative y', (_, t) => (t[1]!.y = -1), 'floors[0].tiles[1].y: must be a whole number of at least 0'],
+  ['a tile without a type', (_, t) => delete t[1]!.type, 'floors[0].tiles[1].type: is missing'],
+  ['an unknown tile type', (_, t) => (t[1]!.type = 'lava'), 'floors[0].tiles[1].type: "lava" is not a known tile type'],
+  ['a type that is not text', (_, t) => (t[1]!.type = 4), 'floors[0].tiles[1].type: 4 is not a known tile type'],
+  ['an unknown tile property', (_, t) => (t[1]!.color = 'red'), 'floors[0].tiles[1].color: is not a known property of a plain tile'],
+  ['a length on a plain tile', (_, t) => (t[1]!.length = 2), 'floors[0].tiles[1].length: is not a known property of a plain tile'],
+  ['a goal without a length', (_, t) => delete t[2]!.length, 'floors[0].tiles[2].length: is missing'],
+  ['a goal length of 0', (_, t) => (t[2]!.length = 0), 'floors[0].tiles[2].length: must be a whole number of at least 1'],
+  [
+    'two tiles in one position',
+    (_, t) => t.push({ x: 1, y: 1, type: 'plain' }),
+    'floors[0].tiles[3]: is in the same position as floors[0].tiles[1] (x 1, y 1)',
+  ],
+  ['no start', (_, t) => t.shift(), 'floors[0].tiles: must contain exactly one start tile, but has 0'],
+  ['two starts', (_, t) => t.push({ x: 0, y: 0, type: 'start' }), 'floors[0].tiles: must contain exactly one start tile, but has 2'],
+  ['no goal', (_, t) => t.pop(), 'floors[0].tiles: must contain exactly one goal tile, but has 0'],
+  ['two goals', (_, t) => t.push({ x: 0, y: 0, type: 'goal', length: 2 }), 'floors[0].tiles: must contain exactly one goal tile, but has 2'],
+])('%s is an error', (_, change, expected) => {
+  expect(errorsAfter(change)).toEqual([expected]);
+});
+
+test('every problem in a file is reported', () => {
+  const errors = errorsAfter((file, tiles) => {
+    delete file.name;
+    tiles[1]!.type = 'lava';
+  });
+  expect(errors).toEqual(['name: is missing', 'floors[0].tiles[1].type: "lava" is not a known tile type']);
+});
