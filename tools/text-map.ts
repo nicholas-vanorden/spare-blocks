@@ -1,0 +1,124 @@
+// Converts a text map, which level authors use to draft a level, into a level file.
+// The format is described in "Drafting a level as a text map" in README.md. The game never reads text maps.
+import type { Tile } from '../src/core/level.ts';
+import { formatError, loadLevel, type LevelError } from '../src/core/load-level.ts';
+
+export type ConvertResult =
+  | { readonly ok: true; readonly json: string }
+  | { readonly ok: false; readonly errors: readonly string[] };
+
+/** What each map character stands for. Null is empty space. */
+const TILE_TYPES: ReadonlyMap<string, Tile['type'] | null> = new Map([
+  ['.', null],
+  ['#', 'plain'],
+  ['S', 'start'],
+  ['G', 'goal'],
+]);
+
+const PROPERTY_KINDS: ReadonlyMap<string, 'text' | 'number'> = new Map([
+  ['id', 'text'],
+  ['name', 'text'],
+  ['tip', 'text'],
+  ['blocks', 'number'],
+  ['startLength', 'number'],
+  ['goalLength', 'number'],
+]);
+
+/** A line of the draft with its number, for error messages. */
+interface Line {
+  readonly number: number;
+  readonly text: string;
+}
+
+type Properties = Readonly<Record<string, string | number>>;
+
+/** Returns the text of a valid level file, or everything wrong with the text map. */
+export function convertTextMap(text: string): ConvertResult {
+  const errors: string[] = [];
+  const [propertyLines, rows] = splitDraft(text);
+  const { goalLength, ...properties } = readProperties(propertyLines, errors);
+  const tiles = readTiles(rows, goalLength, errors);
+  if (rows.length === 0) errors.push('the map is missing. It goes after the properties and a blank line');
+  if (errors.length > 0) return { ok: false, errors };
+
+  const json = toJson(properties, tiles);
+  const loaded = loadLevel(json);
+  if (loaded.ok) return { ok: true, json };
+  // Every goal in the map shares one goalLength, so the same error can come up more than once.
+  return { ok: false, errors: [...new Set(loaded.errors.map(formatDraftError))] };
+}
+
+/** Splits a draft at its first blank line, leaving out blank lines around either part. */
+function splitDraft(text: string): [properties: Line[], rows: Line[]] {
+  const lines = text.split(/\r?\n/).map((line, i) => ({ number: i + 1, text: line.trimEnd() }));
+  const hasText = (line: Line) => line.text !== '';
+  const used = lines.slice(lines.findIndex(hasText), lines.findLastIndex(hasText) + 1);
+  const blank = used.findIndex((line) => !hasText(line));
+  if (blank === -1) return [used, []];
+  const rest = used.slice(blank);
+  return [used.slice(0, blank), rest.slice(rest.findIndex(hasText))];
+}
+
+function readProperties(lines: readonly Line[], errors: string[]): Properties {
+  const properties: Record<string, string | number> = {};
+  const lineByName = new Map<string, number>();
+  for (const { number, text } of lines) {
+    const colon = text.indexOf(':');
+    const name = text.slice(0, colon).trim();
+    const value = text.slice(colon + 1).trim();
+    const kind = PROPERTY_KINDS.get(name);
+    const earlier = lineByName.get(name);
+    if (colon === -1) errors.push(`line ${number}: must be a property, such as "name: First roll"`);
+    else if (!kind) errors.push(`line ${number}: ${JSON.stringify(name)} is not a known property`);
+    else if (earlier !== undefined) errors.push(`line ${number}: "${name}" is already set on line ${earlier}`);
+    else {
+      lineByName.set(name, number);
+      // Anything else stays text, which level loading then rejects.
+      properties[name] = kind === 'number' && /^-?\d+$/.test(value) ? Number(value) : value;
+    }
+  }
+  return properties;
+}
+
+function readTiles(rows: readonly Line[], goalLength: string | number | undefined, errors: string[]): object[] {
+  const tiles: object[] = [];
+  rows.forEach(({ number, text }, y) => {
+    [...text].forEach((character, x) => {
+      const type = TILE_TYPES.get(character);
+      if (type === undefined)
+        errors.push(`line ${number}, column ${x + 1}: ${JSON.stringify(character)} is not a known map character`);
+      else if (type === 'goal') tiles.push({ x, y, type, length: goalLength });
+      else if (type) tiles.push({ x, y, type });
+    });
+  });
+  return tiles;
+}
+
+/** Names the part of the draft that an error in the level file comes from. */
+const formatDraftError = ({ path, message }: LevelError): string =>
+  formatError({
+    message,
+    path: path.replace(/^floors\[0\]\.tiles\[\d+\]\.length$/, 'goalLength').replace(/^floors\[0\]\.tiles$/, 'map'),
+  });
+
+/** Writes one tile per line, so that level files stay readable. */
+function toJson(properties: Properties, tiles: readonly object[]): string {
+  const propertyLines = Object.entries({ formatVersion: 1, ...properties }).map(
+    ([name, value]) => `  "${name}": ${JSON.stringify(value)},`,
+  );
+  const tileLines = tiles.map((tile) => {
+    const values = Object.entries(tile).filter(([, value]) => value !== undefined);
+    return `        { ${values.map(([name, value]) => `"${name}": ${JSON.stringify(value)}`).join(', ')} }`;
+  });
+  return `{
+${propertyLines.join('\n')}
+  "floors": [
+    {
+      "tiles": [
+${tileLines.join(',\n')}
+      ]
+    }
+  ]
+}
+`;
+}

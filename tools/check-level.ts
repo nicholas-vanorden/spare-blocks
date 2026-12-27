@@ -1,10 +1,11 @@
 // Checks that levels are valid and can be solved. See "Checking a level" in README.md.
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { join, normalize, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import { readLevelIndex } from '../src/core/level-index.ts';
 import { formatError, loadLevel } from '../src/core/load-level.ts';
 import { solve } from '../src/core/solver.ts';
+import { readText } from './read-text.ts';
 
 /** Far above what the game searches for a hint. */
 const DEFAULT_LIMIT = 5_000_000;
@@ -16,9 +17,6 @@ function fail(message: string): void {
   console.error(message);
   failed = true;
 }
-
-/** Decodes as the game's fetch does, which ignores a byte order mark. */
-const readText = async (path: string): Promise<string> => new TextDecoder().decode(await readFile(path));
 
 /** Reports on one level file. Returns the level's ID if the file is valid. */
 async function checkFile(path: string, limit: number): Promise<string | undefined> {

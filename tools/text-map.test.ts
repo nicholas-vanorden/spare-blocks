@@ -1,0 +1,116 @@
+import { readFileSync } from 'node:fs';
+import { expect, test } from 'vitest';
+import { loadLevel } from '../src/core/load-level.ts';
+import { convertTextMap } from './text-map.ts';
+
+const HEADER = `id: tiny
+name: Tiny
+tip: Roll right: twice.
+blocks: 1
+goalLength: 2`;
+
+function convert(text: string): string {
+  const result = convertTextMap(text);
+  if (!result.ok) throw new Error(result.errors.join('\n'));
+  return result.json;
+}
+
+function errorsIn(text: string): readonly string[] {
+  const result = convertTextMap(text);
+  return result.ok ? [] : result.errors;
+}
+
+test('a text map becomes a level file', () => {
+  expect(JSON.parse(convert(`${HEADER}\n\n.S#\n..G\n`))).toEqual({
+    formatVersion: 1,
+    id: 'tiny',
+    name: 'Tiny',
+    tip: 'Roll right: twice.',
+    blocks: 1,
+    floors: [
+      {
+        tiles: [
+          { x: 1, y: 0, type: 'start' },
+          { x: 2, y: 0, type: 'plain' },
+          { x: 2, y: 1, type: 'goal', length: 2 },
+        ],
+      },
+    ],
+  });
+});
+
+test("the spec's map of First roll gives the core level", () => {
+  const json = convert(`id: first-roll
+name: First roll
+tip: Roll the block and stand it up on the hole.
+blocks: 1
+goalLength: 2
+
+########
+S#######
+########
+#######G
+########
+`);
+  const coreLevel = loadLevel(readFileSync('public/levels/first-roll.json', 'utf8'));
+  expect(coreLevel.ok).toBe(true);
+  expect(loadLevel(json)).toEqual(coreLevel);
+});
+
+test('the starting length is optional', () => {
+  const file = JSON.parse(convert(`${HEADER}\nstartLength: 3\n\nS#G`));
+  expect(file.startLength).toBe(3);
+});
+
+test('text that looks like a number stays text', () => {
+  expect(JSON.parse(convert(HEADER.replace('name: Tiny', 'name: 2048') + '\n\nS#G')).name).toBe('2048');
+});
+
+test('quotes and backslashes in text are kept', () => {
+  const file = JSON.parse(convert(HEADER.replace('name: Tiny', 'name: The "\\" level') + '\n\nS#G'));
+  expect(file.name).toBe('The "\\" level');
+});
+
+test('a blank row and the end of a short row are empty space', () => {
+  const { tiles } = JSON.parse(convert(`${HEADER}\n\nS##\n\n#\n#G`)).floors[0];
+  expect(tiles.slice(3)).toEqual([
+    { x: 0, y: 2, type: 'plain' },
+    { x: 0, y: 3, type: 'plain' },
+    { x: 1, y: 3, type: 'goal', length: 2 },
+  ]);
+});
+
+test('Windows line endings, spaces at line ends and extra blank lines around the map do not matter', () => {
+  const messy = `\n${HEADER}\n\n\nS#  \n#G\n\n`.replaceAll('\n', '\r\n');
+  expect(convert(messy)).toBe(convert(`${HEADER}\n\nS#\n#G`));
+});
+
+test.each([
+  ['an unknown character', `${HEADER}\n\nS##\n#?G`, 'line 8, column 2: "?" is not a known map character'],
+  ['a space inside a row', `${HEADER}\n\nS #G`, 'line 7, column 2: " " is not a known map character'],
+  ['an emoji', `${HEADER}\n\nS🧱#\n#G`, 'line 7, column 2: "🧱" is not a known map character'],
+  ['an unknown property', `${HEADER}\nauthor: me\n\nS#G`, 'line 6: "author" is not a known property'],
+  ['a repeated property', `${HEADER}\nid: other\n\nS#G`, 'line 6: "id" is already set on line 1'],
+  ['a line without a colon', `${HEADER}\nS#G\n\nS#G`, 'line 6: must be a property, such as "name: First roll"'],
+  ['a missing property', `${HEADER.replace('name: Tiny\n', '')}\n\nS#G`, 'name: is missing'],
+  ['an empty property', `${HEADER.replace('Tiny', '')}\n\nS#G`, 'name: must be text that is not empty'],
+  ['blocks that are not a number', `${HEADER.replace('blocks: 1', 'blocks: one')}\n\nS#G`, 'blocks: must be a whole number of at least 1'],
+  ['empty blocks', `${HEADER.replace('blocks: 1', 'blocks:')}\n\nS#G`, 'blocks: must be a whole number of at least 1'],
+  ['a start length over 20', `${HEADER}\nstartLength: 21\n\nS#G`, 'startLength: must be a whole number from 1 to 20'],
+  ['a missing goal length', `${HEADER.replace('\ngoalLength: 2', '')}\n\nS#G`, 'goalLength: is missing'],
+  ['a goal length of 0', `${HEADER.replace('goalLength: 2', 'goalLength: 0')}\n\nS#G`, 'goalLength: must be a whole number from 1 to 20'],
+  ['a missing map', HEADER, 'the map is missing. It goes after the properties and a blank line'],
+  ['a map without a start', `${HEADER}\n\n##G`, 'map: must contain exactly one start tile, but has 0'],
+  ['a map with two goals', `${HEADER}\n\nSGG`, 'map: must contain exactly one goal tile, but has 2'],
+])('%s is an error', (_, text, expected) => {
+  expect(errorsIn(text)).toEqual([expected]);
+});
+
+test('every mistake is reported', () => {
+  expect(errorsIn(`${HEADER}\ncolor: red\nblokcs: 2\n\nS?G\n!`)).toEqual([
+    'line 6: "color" is not a known property',
+    'line 7: "blokcs" is not a known property',
+    'line 9, column 2: "?" is not a known map character',
+    'line 10, column 1: "!" is not a known map character',
+  ]);
+});

@@ -8,7 +8,7 @@ export default defineConfig({
   appType: 'mpa',
   plugins: [svelte()],
   test: {
-    include: ['src/**/*.test.ts'],
+    include: ['{src,tools}/**/*.test.ts'],
     // On Windows, the default pool finds no tests in a terminal opened at "c:\..." (lowercase), as VS Code does.
     pool: 'vmThreads',
   },
