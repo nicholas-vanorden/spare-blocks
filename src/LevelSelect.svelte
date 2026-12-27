@@ -7,10 +7,10 @@
     /** The IDs of the solved levels. */
     solved: ReadonlySet<string>;
     /** The level on the play screen, if any. */
-    current: Level | undefined;
+    currentLevel: Level | undefined;
     onchoose: (level: Level) => void;
   }
-  const { entries, solved, current, onchoose }: Props = $props();
+  const { entries, solved, currentLevel, onchoose }: Props = $props();
 
   let heading: HTMLElement;
   export const focusHeading = () => heading.focus();
@@ -24,7 +24,7 @@
     {#each entries as { file, result }, i (file)}
       <li>
         {#if result.ok}
-          <button onclick={() => onchoose(result.level)} aria-current={result.level === current ? 'true' : undefined}>
+          <button onclick={() => onchoose(result.level)} aria-current={result.level === currentLevel ? 'true' : undefined}>
             <span class="number">{i + 1}</span>
             <span class="name">{result.level.name}</span>
             {#if solved.has(result.level.id)}<span class="solved"><span aria-hidden="true">✓</span> Solved</span>{/if}
@@ -72,7 +72,7 @@
     color: var(--cream);
   }
   .unavailable {
-    border: 2px dashed #2a143066;
+    border: 2px dashed var(--faint);
   }
   .number {
     flex: none;

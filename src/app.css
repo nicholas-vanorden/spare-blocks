@@ -4,6 +4,7 @@
   --ink: #2a1430;
   --red: #d3224a;
   --cream: #fff3d6;
+  --faint: #2a143066;
 }
 * {
   box-sizing: border-box;
@@ -49,12 +50,4 @@ h2 {
   margin: 0;
   font-size: 18px;
   font-weight: 800;
-}
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }

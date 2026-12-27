@@ -30,6 +30,7 @@
 
   let canvas: HTMLCanvasElement;
   let levelName = $state<HTMLElement>();
+  let messageLine: HTMLElement;
   let view: View | undefined;
   let level = $state.raw<Level>();
   /** The state at the start and after every move, including one that is still being animated. */
@@ -89,11 +90,11 @@
     const result = move(level, before, direction);
     animating = true;
     if (result) {
+      if (result.state.status === 'won') onsolved(level); // Before the animation, which the player can cut short.
       history = [...history, result.state];
       await view.play(before, result, direction);
       moves = history.length - 1;
       message = describe(result);
-      if (result.state.status === 'won') onsolved(level);
     } else {
       await refuse(level, view, before, direction);
     }
@@ -121,10 +122,10 @@
     if (level) start(level);
   }
 
-  /** Moves the focus to the level's name, for when the button that had it is gone. */
+  /** Moves the focus to the level's name, or the reason there is none, for when the button that had it is gone. */
   export async function focusName() {
     await tick();
-    levelName?.focus();
+    (levelName ?? messageLine).focus();
   }
 
   function undoEnding() {
@@ -220,7 +221,7 @@
   </main>
 
   <footer>
-    <p class="message" aria-live="polite">{message}</p>
+    <p bind:this={messageLine} tabindex="-1" class="message" aria-live="polite">{message}</p>
     {#if level}
       <button onclick={undo} aria-keyshortcuts="Z">Undo<kbd aria-hidden="true">Z</kbd></button>
       <button onclick={restart} aria-keyshortcuts="R">Restart<kbd aria-hidden="true">R</kbd></button>
@@ -256,6 +257,14 @@
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .blocks {
     display: flex;
     gap: 5px;
@@ -270,7 +279,7 @@
   }
   .blocks .used {
     background: none;
-    border: 2px solid #2a143066;
+    border: 2px solid var(--faint);
   }
   main {
     flex: 1;
@@ -316,6 +325,7 @@
     align-items: center;
   }
   .message {
+    outline: none;
     flex: 1 1 220px;
     min-height: 1.4em;
   }

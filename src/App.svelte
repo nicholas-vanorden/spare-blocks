@@ -14,11 +14,11 @@
   /** The levels that can be played, in order. */
   const levels = $derived(entries.flatMap(({ result }) => (result.ok ? [result.level] : [])));
   /** The level on the play screen. */
-  let current = $state.raw<Level>();
+  let currentLevel = $state.raw<Level>();
   let solved = $state.raw(readSolved());
   let loadError = $state('');
 
-  const nextLevel = $derived(current && levels[levels.indexOf(current) + 1]);
+  const nextLevel = $derived(currentLevel && levels[levels.indexOf(currentLevel) + 1]);
 
   onMount(async () => {
     try {
@@ -35,7 +35,7 @@
   });
 
   function start(level: Level) {
-    current = level;
+    currentLevel = level;
     screen = 'play';
     playScreen.start(level);
   }
@@ -46,29 +46,31 @@
     void playScreen.focusName();
   }
 
-  async function switchScreen() {
-    if (screen === 'play') {
-      screen = 'levels';
-      await tick();
-      levelSelect?.focusHeading();
-    } else {
-      screen = 'play';
-      await playScreen.focusName();
-    }
+  async function showLevels() {
+    screen = 'levels';
+    await tick();
+    levelSelect?.focusHeading();
+  }
+
+  function goBack() {
+    screen = 'play';
+    void playScreen.focusName();
   }
 </script>
 
 <header>
   <h1>Spare Blocks</h1>
-  {#if screen === 'play' ? entries.length > 0 : current}
-    <button onclick={switchScreen}>{screen === 'play' ? 'Levels' : 'Back'}</button>
+  {#if screen === 'play' && entries.length > 0}
+    <button onclick={showLevels}>Levels</button>
+  {:else if screen === 'levels' && currentLevel}
+    <button onclick={goBack}>Back</button>
   {/if}
 </header>
 
 {#if loadError}
   <p role="alert">{loadError}</p>
 {:else if screen === 'levels'}
-  <LevelSelect bind:this={levelSelect} {entries} {solved} {current} onchoose={choose} />
+  <LevelSelect bind:this={levelSelect} {entries} {solved} {currentLevel} onchoose={choose} />
 {/if}
 <PlayScreen
   bind:this={playScreen}
