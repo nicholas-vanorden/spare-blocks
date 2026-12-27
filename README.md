@@ -22,6 +22,50 @@ Add a level file to `public/levels/` and list it in `public/levels/index.json`, 
 
 The build fails if a core level is invalid or can't be solved, or if the index lists a missing file or two levels with the same `id`.
 
+## Drafting a level as a text map
+
+A text map shows the shape of a level as you write it. The game doesn't read text maps, so convert yours to a level file. Start with the level's properties, one per line with no blank lines between them. Then leave a blank line and draw the map:
+
+```
+id: first-roll
+name: First roll
+tip: Roll the block and stand it up on the hole.
+blocks: 1
+goalLength: 2
+
+########
+S#######
+########
+#######G
+########
+```
+
+| Property | Meaning |
+|---|---|
+| `id` | Identifies the level. Never change it once the level is released. |
+| `name` | The name players see |
+| `tip` | The tip players see |
+| `blocks` | Total number of blocks, including the one in play |
+| `startLength` | Length each block starts with, from 1 to 20. Optional, 2 if left out. |
+| `goalLength` | Length the goal needs, from 1 to 20 |
+
+| Character | Meaning |
+|---|---|
+| `.` | Empty space |
+| `#` | Plain tile |
+| `S` | Start |
+| `G` | Goal |
+
+Each character is one position. Rows can be different lengths: anything past the end of a row is empty space, and so is a blank row inside the map. Blank rows above and below the map are ignored, and so are spaces at the end of a row. Spaces anywhere else are mistakes.
+
+To convert it:
+
+```
+node tools/convert-map.ts text-map.txt level.json
+```
+
+The second name must end in `.json`, and that file is replaced if it exists. If the text map has mistakes, the command says what is wrong and where, and writes nothing. It doesn't check that the level can be solved, so do that next.
+
 ## Checking a level
 
 This works on any level file, inside or outside this repo:
