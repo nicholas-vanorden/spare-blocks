@@ -36,14 +36,16 @@ function cubeGeometry(): THREE.BufferGeometry {
   return new THREE.ExtrudeGeometry(square, { depth: 2 * r, ...bevel }).translate(0, 0, -r);
 }
 
+const cssColor = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
+
 /** The goal's lid, with one bar for each cube of the length it needs. */
 function lidTexture(length: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const c = canvas.getContext('2d')!;
-  c.fillStyle = '#d3224a';
+  c.fillStyle = cssColor(COLOR.goalRim);
   c.fillRect(0, 0, 128, 128);
-  c.fillStyle = '#fff3d6';
+  c.fillStyle = cssColor(COLOR.tile);
   const pitch = Math.min(30, 120 / length); // Bars get thinner when many must fit.
   const bar = (pitch * 22) / 30;
   const top = 64 - (length * pitch - (pitch - bar)) / 2;
@@ -153,7 +155,6 @@ export class View {
         this.#build({ ...state, block: event.block });
         const distance = won ? event.block.length : FALL_DISTANCE;
         await this.#tween(won ? SINK_INTO_GOAL_MS : FALL_MS, (t) => (this.#moving.position.y = -distance * t * t));
-        if (won) return; // The block stays in the goal.
       }
     }
     this.show(state);
@@ -196,7 +197,7 @@ export class View {
   #build({ block, status }: State): void {
     this.#board.clear();
     this.#moving.clear();
-    this.#moving.position.y = 0;
+    this.#moving.position.y = status === 'won' && block ? -block.length : 0; // A winning block fills the goal.
     for (const tile of this.#level.tiles.values()) {
       if (tile.type === 'goal') this.#addGoal(tile, status === 'won' || block?.length === tile.length);
       else this.#addPlain(tile);

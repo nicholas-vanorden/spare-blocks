@@ -117,7 +117,8 @@ function readTiles(reader: Reader, value: unknown, path: string): Floor | undefi
 
   const tiles = new Map<string, Tile>();
   const pathByPosition = new Map<string, string>();
-  const starts: Position[] = [];
+  let start: Position | undefined;
+  let starts = 0;
   let goals = 0;
   let width = 0;
   let height = 0;
@@ -125,7 +126,7 @@ function readTiles(reader: Reader, value: unknown, path: string): Floor | undefi
     const tilePath = `${path}[${i}]`;
     // Counted by type alone, so that a start with a bad position isn't also reported as missing.
     if (isObject(item) && item.type === 'goal') goals++;
-    if (isObject(item) && item.type === 'start') starts.push(item as unknown as Position);
+    if (isObject(item) && item.type === 'start') starts++;
 
     const tile = readTile(reader, item, tilePath);
     if (!tile) return;
@@ -134,14 +135,14 @@ function readTiles(reader: Reader, value: unknown, path: string): Floor | undefi
     if (other) return reader.fail(tilePath, `is in the same position as ${other} (x ${tile.x}, y ${tile.y})`);
     pathByPosition.set(key, tilePath);
     tiles.set(key, tile);
+    if (tile.type === 'start') start = { x: tile.x, y: tile.y };
     width = Math.max(width, tile.x + 1);
     height = Math.max(height, tile.y + 1);
   });
 
-  if (starts.length !== 1) reader.fail(path, `must contain exactly one start tile, but has ${starts.length}`);
+  if (starts !== 1) reader.fail(path, `must contain exactly one start tile, but has ${starts}`);
   if (goals !== 1) reader.fail(path, `must contain exactly one goal tile, but has ${goals}`);
-  const start = starts[0];
-  return start && { width, height, start: { x: start.x, y: start.y }, tiles };
+  return start && { width, height, start, tiles };
 }
 
 function readTile(reader: Reader, value: unknown, path: string): Tile | undefined {

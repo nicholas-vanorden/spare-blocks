@@ -15,7 +15,7 @@ export interface Level {
   /** Total number of blocks, including the one in play. */
   readonly blocks: number;
   readonly startLength: number;
-  /** The board spans x from 0 to width - 1 and y from 0 to height - 1. */
+  /** The floor spans x from 0 to width - 1 and y from 0 to height - 1. */
   readonly width: number;
   readonly height: number;
   readonly start: Position;
