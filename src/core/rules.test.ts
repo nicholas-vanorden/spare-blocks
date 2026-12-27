@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { positionKey, type Level, type Position, type Tile } from './level';
-import { initialState, move, type Block, type Direction, type GameEvent, type State } from './rules';
+import { positionKey, type Level, type Position, type Tile } from './level.ts';
+import { initialState, move, type Block, type Direction, type GameEvent, type State } from './rules.ts';
 
 /** A `size` by `size` board of plain tiles, with the start in the middle and the goal in the bottom right corner. */
 function board({ size = 9, blocks = 1, startLength = 2, goalLength = 2, empty = [] as Position[] } = {}): Level {

@@ -1,3 +1,4 @@
+import { readLevelIndex } from './core/level-index';
 import { loadLevel, type LoadResult } from './core/load-level';
 
 export interface LevelEntry {
@@ -11,7 +12,7 @@ export interface LevelEntry {
  * A level that can't be used has the reason in its result. Throws if the index itself can't be used.
  */
 export async function fetchLevels(folder: string): Promise<LevelEntry[]> {
-  const files = readIndex(await fetchText(`${folder}index.json`));
+  const files = readLevelIndex(await fetchText(`${folder}index.json`));
   return Promise.all(files.map(async (file) => ({ file, result: await fetchLevel(folder + file) })));
 }
 
@@ -27,11 +28,4 @@ async function fetchText(url: string): Promise<string> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`could not fetch ${url} (status ${response.status})`);
   return response.text();
-}
-
-function readIndex(text: string): string[] {
-  const levels: unknown = (JSON.parse(text) as { levels?: unknown } | null)?.levels;
-  if (!Array.isArray(levels) || levels.length === 0 || !levels.every((file) => typeof file === 'string'))
-    throw new Error('the level index must have a "levels" list of file names');
-  return levels;
 }

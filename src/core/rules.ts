@@ -1,4 +1,4 @@
-import { tileAt, type Level, type Position } from './level';
+import { tileAt, type Level, type Position } from './level.ts';
 
 export type Direction = 'U' | 'D' | 'L' | 'R';
 

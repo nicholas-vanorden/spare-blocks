@@ -1,0 +1,64 @@
+import { expect, test } from 'vitest';
+import firstRoll from '../../public/levels/first-roll.json?raw';
+import { loadLevel } from './load-level.ts';
+import { initialState, move } from './rules.ts';
+import { solve } from './solver.ts';
+
+const LIMIT = 200_000;
+
+function load(text: string) {
+  const result = loadLevel(text);
+  if (!result.ok) throw new Error(JSON.stringify(result.errors));
+  return result.level;
+}
+
+/** Three plain tiles in a row, with the start on the left and a goal of `length` on the right. */
+const corridor = (length: number) =>
+  load(
+    JSON.stringify({
+      formatVersion: 1,
+      id: 'corridor',
+      name: 'Corridor',
+      tip: 'Roll right.',
+      blocks: 2,
+      floors: [
+        {
+          tiles: [
+            { x: 0, y: 0, type: 'start' },
+            { x: 1, y: 0, type: 'plain' },
+            { x: 2, y: 0, type: 'plain' },
+            { x: 3, y: 0, type: 'goal', length },
+          ],
+        },
+      ],
+    }),
+  );
+
+test('First roll takes 8 moves', () => {
+  const level = load(firstRoll);
+  const result = solve(level, LIMIT);
+  if (result.outcome !== 'solved') throw new Error(result.outcome);
+  expect(result.path).toHaveLength(8);
+
+  let state = initialState(level);
+  for (const direction of result.path) state = move(level, state, direction)!.state;
+  expect(state.status).toBe('won');
+});
+
+test('a solved level has the shortest path', () => {
+  expect(solve(corridor(2), LIMIT)).toEqual({ outcome: 'solved', path: ['R', 'R'] });
+});
+
+test('a level whose goal needs another length is proven unsolvable', () => {
+  expect(solve(corridor(3), LIMIT)).toEqual({ outcome: 'unsolvable' });
+});
+
+test('the solver gives up when there are more positions than its limit', () => {
+  expect(solve(load(firstRoll), 10)).toEqual({ outcome: 'gave-up' });
+});
+
+// The block can stand on 0 or 3, or lie on 1 and 2, with 2 blocks left or 1: six positions.
+test('a level is only proven unsolvable if every position fits within the limit', () => {
+  expect(solve(corridor(3), 6)).toEqual({ outcome: 'unsolvable' });
+  expect(solve(corridor(3), 5)).toEqual({ outcome: 'gave-up' });
+});
