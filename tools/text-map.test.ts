@@ -57,6 +57,15 @@ S#######
   expect(loadLevel(json)).toEqual(coreLevel);
 });
 
+test('digits are pits of that depth, and W is a raised tile', () => {
+  const { tiles } = JSON.parse(convert(`${HEADER}\n\nS19WG`)).floors[0];
+  expect(tiles.slice(1, 4)).toEqual([
+    { x: 1, y: 0, type: 'plain', elevation: -1 },
+    { x: 2, y: 0, type: 'plain', elevation: -9 },
+    { x: 3, y: 0, type: 'plain', elevation: 1 },
+  ]);
+});
+
 test('a loose cube sits on a plain tile', () => {
   expect(JSON.parse(convert(`${HEADER}\n\nS#G\n.c`)).floors[0]).toEqual({
     tiles: [
@@ -99,6 +108,7 @@ test('Windows line endings, spaces at line ends and extra blank lines around the
 
 test.each([
   ['an unknown character', `${HEADER}\n\nS##\n#?G`, 'line 8, column 2: "?" is not a known map character'],
+  ['a pit without a depth', `${HEADER}\n\nS0G`, 'line 7, column 2: "0" is not a known map character'],
   ['a space inside a row', `${HEADER}\n\nS #G`, 'line 7, column 2: " " is not a known map character'],
   ['an emoji', `${HEADER}\n\nS🧱#\n#G`, 'line 7, column 2: "🧱" is not a known map character'],
   ['an unknown property', `${HEADER}\nauthor: me\n\nS#G`, 'line 6: "author" is not a known property'],

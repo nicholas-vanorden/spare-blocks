@@ -16,8 +16,10 @@ const FORMAT_VERSION = 1;
 const DEFAULT_START_LENGTH = 2;
 /** The longest starting length and goal length. A huge one in an untrusted file could freeze the game. */
 const MAX_LENGTH = 20;
+/** The deepest pit and highest raised tile, limited for the same reason. */
+const MAX_ELEVATION = 20;
 
-/** The properties each tile type has besides `x`, `y` and `type`. */
+/** The properties each tile type has besides `x`, `y`, `type` and `elevation`. */
 const TILE_PROPERTIES: Readonly<Record<Tile['type'], readonly string[]>> = {
   plain: [],
   start: [],
@@ -77,6 +79,13 @@ class Reader {
   /** The length of a block, or the one a goal needs. */
   length(value: unknown, path: string): number | undefined {
     return this.wholeNumber(value, path, 1, MAX_LENGTH);
+  }
+
+  /** A tile's elevation, which is 0 if left out. Only plain tiles can have another one. */
+  elevation(value: unknown, path: string, type: Tile['type']): number | undefined {
+    if (value === undefined || value === 0) return 0;
+    if (type !== 'plain') return this.fail(path, `must be 0 on a ${type} tile`);
+    return this.wholeNumber(value, path, -MAX_ELEVATION, MAX_ELEVATION);
   }
 
   onlyProperties(object: JsonObject, known: readonly string[], prefix: string, owner = ''): void {
@@ -167,7 +176,12 @@ function claimPosition(reader: Reader, pathByPosition: Map<string, string>, { x,
   return other === undefined;
 }
 
-const canHoldLooseCube = (tile: Tile | undefined): boolean => tile?.type === 'plain';
+/** Why a loose cube can't be on a tile, or undefined if it can. */
+function looseCubeProblem(tile: Tile | undefined): string | undefined {
+  if (!tile) return 'is empty space';
+  if (tile.type !== 'plain') return `is a ${tile.type} tile`;
+  return tile.elevation === 0 ? undefined : `has an elevation of ${tile.elevation}`;
+}
 
 /** Reads loose cubes, and checks what they are on if `tiles` is given. */
 function readLooseCubes(
@@ -191,9 +205,8 @@ function readLooseCubes(
     if (x === undefined || y === undefined) return;
 
     if (!claimPosition(reader, pathByPosition, { x, y }, cubePath)) return;
-    const tile = tiles?.get(positionKey(x, y));
-    if (tiles && !canHoldLooseCube(tile))
-      reader.fail(cubePath, `must be on a plain tile, but x ${x}, y ${y} is ${tile ? `a ${tile.type} tile` : 'empty space'}`);
+    const problem = tiles && looseCubeProblem(tiles.get(positionKey(x, y)));
+    if (problem) reader.fail(cubePath, `must be on a plain tile with an elevation of 0, but x ${x}, y ${y} ${problem}`);
     cubes.push({ x, y });
   });
   return cubes.sort((a, b) => a.y - b.y || a.x - b.x);
@@ -208,10 +221,12 @@ function readTile(reader: Reader, value: unknown, path: string): Tile | undefine
   if (type === undefined) return reader.fail(`${path}.type`, 'is missing');
   if (!isTileType(type)) return reader.fail(`${path}.type`, `${JSON.stringify(type)} is not a known tile type`);
 
-  reader.onlyProperties(tile, ['x', 'y', 'type', ...TILE_PROPERTIES[type]], `${path}.`, ` of a ${type} tile`);
+  reader.onlyProperties(tile, ['x', 'y', 'type', 'elevation', ...TILE_PROPERTIES[type]], `${path}.`, ` of a ${type} tile`);
+  const elevation = reader.elevation(tile.elevation, `${path}.elevation`, type);
   if (type === 'goal') {
     const length = reader.length(tile.length, `${path}.length`);
     return x === undefined || y === undefined || length === undefined ? undefined : { x, y, type, length };
   }
-  return x === undefined || y === undefined ? undefined : { x, y, type };
+  if (x === undefined || y === undefined || elevation === undefined) return;
+  return type === 'plain' ? { x, y, type, elevation } : { x, y, type };
 }

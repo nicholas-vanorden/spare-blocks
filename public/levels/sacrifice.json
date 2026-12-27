@@ -1,0 +1,49 @@
+{
+  "formatVersion": 1,
+  "id": "sacrifice",
+  "name": "Sacrifice",
+  "tip": "A pit swallows a block that is fully over it, and the block becomes floor. You have a spare.",
+  "blocks": 2,
+  "floors": [
+    {
+      "tiles": [
+        { "x": 0, "y": 0, "type": "start" },
+        { "x": 1, "y": 0, "type": "plain" },
+        { "x": 2, "y": 0, "type": "plain" },
+        { "x": 3, "y": 0, "type": "plain" },
+        { "x": 6, "y": 0, "type": "plain" },
+        { "x": 7, "y": 0, "type": "plain" },
+        { "x": 8, "y": 0, "type": "plain" },
+        { "x": 9, "y": 0, "type": "plain" },
+        { "x": 0, "y": 1, "type": "plain" },
+        { "x": 1, "y": 1, "type": "plain" },
+        { "x": 2, "y": 1, "type": "plain" },
+        { "x": 3, "y": 1, "type": "plain" },
+        { "x": 4, "y": 1, "type": "plain", "elevation": -1 },
+        { "x": 5, "y": 1, "type": "plain", "elevation": -1 },
+        { "x": 6, "y": 1, "type": "plain" },
+        { "x": 7, "y": 1, "type": "plain" },
+        { "x": 8, "y": 1, "type": "plain" },
+        { "x": 9, "y": 1, "type": "plain" },
+        { "x": 0, "y": 2, "type": "plain" },
+        { "x": 1, "y": 2, "type": "plain" },
+        { "x": 2, "y": 2, "type": "plain" },
+        { "x": 3, "y": 2, "type": "plain" },
+        { "x": 4, "y": 2, "type": "plain", "elevation": -1 },
+        { "x": 5, "y": 2, "type": "plain", "elevation": -1 },
+        { "x": 6, "y": 2, "type": "plain" },
+        { "x": 7, "y": 2, "type": "plain" },
+        { "x": 8, "y": 2, "type": "goal", "length": 2 },
+        { "x": 9, "y": 2, "type": "plain" },
+        { "x": 0, "y": 3, "type": "plain" },
+        { "x": 1, "y": 3, "type": "plain" },
+        { "x": 2, "y": 3, "type": "plain" },
+        { "x": 3, "y": 3, "type": "plain" },
+        { "x": 6, "y": 3, "type": "plain" },
+        { "x": 7, "y": 3, "type": "plain" },
+        { "x": 8, "y": 3, "type": "plain" },
+        { "x": 9, "y": 3, "type": "plain" }
+      ]
+    }
+  ]
+}

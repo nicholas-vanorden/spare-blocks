@@ -57,6 +57,24 @@ test('a start and goal length of 20 are allowed', () => {
   expect(tileAt(level, 4, 2)).toMatchObject({ length: 20 });
 });
 
+test('a plain tile can be lowered or raised, and is flush by default', () => {
+  const file: Json = validFile();
+  file.floors[0].tiles.push(
+    { x: 2, y: 1, type: 'plain', elevation: -20 },
+    { x: 3, y: 1, type: 'plain', elevation: 20 },
+  );
+  const level = loadValid(file);
+  expect(tileAt(level, 1, 1)).toEqual({ x: 1, y: 1, type: 'plain', elevation: 0 });
+  expect(tileAt(level, 2, 1)).toEqual({ x: 2, y: 1, type: 'plain', elevation: -20 });
+  expect(tileAt(level, 3, 1)).toEqual({ x: 3, y: 1, type: 'plain', elevation: 20 });
+});
+
+test('any tile can have an elevation of 0', () => {
+  const file: Json = validFile();
+  for (const tile of file.floors[0].tiles) tile.elevation = 0;
+  expect(loadValid(file)).toEqual(loadValid(validFile()));
+});
+
 test('a level without loose cubes has none', () => {
   expect(loadValid(validFile()).looseCubes).toEqual([]);
 });
@@ -119,6 +137,12 @@ test.each<[string, (file: Json, tiles: Json[]) => void, string]>([
   ['a type that is not text', (_, t) => (t[1]!.type = 4), 'floors[0].tiles[1].type: 4 is not a known tile type'],
   ['an unknown tile property', (_, t) => (t[1]!.color = 'red'), 'floors[0].tiles[1].color: is not a known property of a plain tile'],
   ['a length on a plain tile', (_, t) => (t[1]!.length = 2), 'floors[0].tiles[1].length: is not a known property of a plain tile'],
+  ['an elevation that is not whole', (_, t) => (t[1]!.elevation = -1.5), 'floors[0].tiles[1].elevation: must be a whole number from -20 to 20'],
+  ['an elevation in text', (_, t) => (t[1]!.elevation = '1'), 'floors[0].tiles[1].elevation: must be a whole number from -20 to 20'],
+  ['an elevation below -20', (_, t) => (t[1]!.elevation = -21), 'floors[0].tiles[1].elevation: must be a whole number from -20 to 20'],
+  ['an elevation above 20', (_, t) => (t[1]!.elevation = 21), 'floors[0].tiles[1].elevation: must be a whole number from -20 to 20'],
+  ['a lowered start', (_, t) => (t[0]!.elevation = -1), 'floors[0].tiles[0].elevation: must be 0 on a start tile'],
+  ['a raised goal', (_, t) => (t[2]!.elevation = 1), 'floors[0].tiles[2].elevation: must be 0 on a goal tile'],
   ['a goal without a length', (_, t) => delete t[2]!.length, 'floors[0].tiles[2].length: is missing'],
   ['a goal length of 0', (_, t) => (t[2]!.length = 0), 'floors[0].tiles[2].length: must be a whole number from 1 to 20'],
   ['a goal length over 20', (_, t) => (t[2]!.length = 21), 'floors[0].tiles[2].length: must be a whole number from 1 to 20'],
@@ -132,9 +156,9 @@ test.each<[string, (file: Json, tiles: Json[]) => void, string]>([
   ['a loose cube without y', (f) => (f.floors[0].looseCubes = [{ x: 1 }]), 'floors[0].looseCubes[0].y: is missing'],
   ['a loose cube with a negative x', (f) => (f.floors[0].looseCubes = [{ x: -1, y: 1 }]), 'floors[0].looseCubes[0].x: must be a whole number of at least 0'],
   ['an unknown loose cube property', (f) => (f.floors[0].looseCubes = [{ x: 1, y: 1, color: 'pink' }]), 'floors[0].looseCubes[0].color: is not a known property of a loose cube'],
-  ['a loose cube on the start', (f) => (f.floors[0].looseCubes = [{ x: 0, y: 1 }]), 'floors[0].looseCubes[0]: must be on a plain tile, but x 0, y 1 is a start tile'],
-  ['a loose cube on the goal', (f) => (f.floors[0].looseCubes = [{ x: 4, y: 2 }]), 'floors[0].looseCubes[0]: must be on a plain tile, but x 4, y 2 is a goal tile'],
-  ['a loose cube on empty space', (f) => (f.floors[0].looseCubes = [{ x: 9, y: 9 }]), 'floors[0].looseCubes[0]: must be on a plain tile, but x 9, y 9 is empty space'],
+  ['a loose cube on the start', (f) => (f.floors[0].looseCubes = [{ x: 0, y: 1 }]), 'floors[0].looseCubes[0]: must be on a plain tile with an elevation of 0, but x 0, y 1 is a start tile'],
+  ['a loose cube on the goal', (f) => (f.floors[0].looseCubes = [{ x: 4, y: 2 }]), 'floors[0].looseCubes[0]: must be on a plain tile with an elevation of 0, but x 4, y 2 is a goal tile'],
+  ['a loose cube on empty space', (f) => (f.floors[0].looseCubes = [{ x: 9, y: 9 }]), 'floors[0].looseCubes[0]: must be on a plain tile with an elevation of 0, but x 9, y 9 is empty space'],
   [
     'two loose cubes in one position',
     (f) => (f.floors[0].looseCubes = [{ x: 1, y: 1 }, { x: 1, y: 1 }]),
@@ -162,4 +186,17 @@ test('every problem in a file is reported', () => {
     tiles[1]!.type = 'lava';
   });
   expect(errors).toEqual(['name: is missing', 'floors[0].tiles[1].type: "lava" is not a known tile type']);
+});
+
+test.each([
+  ['a pit', -1],
+  ['a raised tile', 1],
+])('a loose cube on %s is an error', (_, elevation) => {
+  const errors = errorsAfter((file, tiles) => {
+    tiles[1]!.elevation = elevation;
+    file.floors[0].looseCubes = [{ x: 1, y: 1 }];
+  });
+  expect(errors).toEqual([
+    `floors[0].looseCubes[0]: must be on a plain tile with an elevation of 0, but x 1, y 1 has an elevation of ${elevation}`,
+  ]);
 });
