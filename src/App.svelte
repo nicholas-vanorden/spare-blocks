@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import type { Level } from './core/level';
   import { formatError } from './core/load-level';
-  import { initialState, move, type Direction, type GameEvent, type State } from './core/rules';
+  import { initialState, move, type Direction, type GameEvent, type MoveResult, type State } from './core/rules';
   import { fetchLevels, type LevelEntry } from './level-source';
   import { View } from './view';
 
@@ -70,11 +70,15 @@
     current = result.state;
     await view.play(before, result, direction);
     animating = false;
-    message = describe(result.events);
+    message = describe(result);
   }
 
-  const describe = (events: readonly GameEvent[]) =>
-    events.some((e) => e.type === 'lost') ? 'That one fell off the edge.' : HELP;
+  function describe({ state, events }: MoveResult): string {
+    const has = (type: GameEvent['type']) => events.some((e) => e.type === type);
+    if (has('lost')) return 'That one fell off the edge.';
+    if (has('attached')) return `Stuck. Your block is now ${state.block?.length} long.`;
+    return HELP;
+  }
 
   function onkeydown(e: KeyboardEvent) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;

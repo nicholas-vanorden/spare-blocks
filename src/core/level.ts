@@ -21,6 +21,8 @@ export interface Level {
   readonly start: Position;
   /** Keyed by `positionKey`. A position with no tile is empty space. */
   readonly tiles: ReadonlyMap<string, Tile>;
+  /** Where loose cubes are at first, sorted by y and then x. */
+  readonly looseCubes: readonly Position[];
 }
 
 export const positionKey = (x: number, y: number): string => `${x},${y}`;

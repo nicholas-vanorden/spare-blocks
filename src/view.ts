@@ -8,6 +8,7 @@ const COLOR = {
   tileAlternate: 0xf7e3b5,
   tileSide: 0x9c5a3c,
   block: 0xd3224a,
+  looseCube: 0xff8fa6,
   goal: 0x2a1430,
   goalRim: 0xd3224a,
 };
@@ -16,8 +17,10 @@ const ROLL_MS = 170;
 const FALL_MS = 420;
 const SINK_INTO_GOAL_MS = 300;
 const SPAWN_MS = 280;
+const HOP_MS = 160;
 const FALL_DISTANCE = 14;
 const SPAWN_HEIGHT = 6;
+const HOP_HEIGHT = 0.22;
 
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 
@@ -70,6 +73,7 @@ export class View {
     tileAlternate: material(COLOR.tileAlternate),
     tileSide: material(COLOR.tileSide),
     block: material(COLOR.block, 0.42),
+    looseCube: material(COLOR.looseCube, 0.42),
     goal: material(COLOR.goal),
     goalRim: material(COLOR.goalRim),
     lid: new THREE.MeshStandardMaterial({ roughness: 0.6 }),
@@ -150,12 +154,16 @@ export class View {
       if (event.type === 'spawned') {
         this.#build(state);
         await this.#tween(SPAWN_MS, (t) => (this.#moving.position.y = SPAWN_HEIGHT * (1 - t) ** 2));
-      } else {
+      } else if (event.type === 'won' || event.type === 'lost') {
         const won = event.type === 'won';
         this.#build({ ...state, block: event.block });
         const distance = won ? event.block.length : FALL_DISTANCE;
         await this.#tween(won ? SINK_INTO_GOAL_MS : FALL_MS, (t) => (this.#moving.position.y = -distance * t * t));
       }
+    }
+    if (events.some((event) => event.type === 'attached')) {
+      this.#build(state);
+      await this.#tween(HOP_MS, (t) => (this.#moving.position.y = HOP_HEIGHT * Math.sin(t * Math.PI)));
     }
     this.show(state);
   }
@@ -194,7 +202,7 @@ export class View {
     this.#renderer.render(this.#scene, this.#camera);
   }
 
-  #build({ block, status }: State): void {
+  #build({ block, looseCubes, status }: State): void {
     this.#board.clear();
     this.#moving.clear();
     this.#moving.position.y = status === 'won' && block ? -block.length : 0; // A winning block fills the goal.
@@ -202,6 +210,8 @@ export class View {
       if (tile.type === 'goal') this.#addGoal(tile, status === 'won' || block?.length === tile.length);
       else this.#addPlain(tile);
     }
+    for (const { x, y } of looseCubes)
+      this.#board.add(this.#blockMesh({ x, y, orientation: 'standing', length: 1 }, this.#materials.looseCube));
     if (block) this.#moving.add(this.#blockMesh(block));
   }
 
@@ -240,10 +250,10 @@ export class View {
     return mesh;
   }
 
-  #blockMesh(block: Block): THREE.Group {
+  #blockMesh(block: Block, cubeMaterial = this.#materials.block): THREE.Group {
     const group = new THREE.Group();
     for (let i = 0; i < block.length; i++) {
-      const mesh = new THREE.Mesh(this.#cube, this.#materials.block);
+      const mesh = new THREE.Mesh(this.#cube, cubeMaterial);
       mesh.position.set(
         block.x + 0.5 + (block.orientation === 'x' ? i : 0),
         0.5 + (block.orientation === 'standing' ? i : 0),

@@ -57,6 +57,18 @@ test('a start and goal length of 20 are allowed', () => {
   expect(tileAt(level, 4, 2)).toMatchObject({ length: 20 });
 });
 
+test('a level without loose cubes has none', () => {
+  expect(loadValid(validFile()).looseCubes).toEqual([]);
+});
+
+test('loose cubes load sorted by y and then x', () => {
+  const file: Json = validFile();
+  const { tiles } = file.floors[0];
+  tiles.push({ x: 0, y: 2, type: 'plain' }, { x: 2, y: 1, type: 'plain' });
+  file.floors[0].looseCubes = [{ x: 0, y: 2 }, { x: 2, y: 1 }, { x: 1, y: 1 }];
+  expect(loadValid(file).looseCubes).toEqual([{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 0, y: 2 }]);
+});
+
 type Json = Record<string, any>;
 
 /** The errors for a valid file after `change` has broken it, as "path: message". */
@@ -114,6 +126,27 @@ test.each<[string, (file: Json, tiles: Json[]) => void, string]>([
     'two tiles in one position',
     (_, t) => t.push({ x: 1, y: 1, type: 'plain' }),
     'floors[0].tiles[3]: is in the same position as floors[0].tiles[1] (x 1, y 1)',
+  ],
+  ['loose cubes that are not a list', (f) => (f.floors[0].looseCubes = {}), 'floors[0].looseCubes: must be a list'],
+  ['a loose cube that is not an object', (f) => (f.floors[0].looseCubes = [5]), 'floors[0].looseCubes[0]: must be an object'],
+  ['a loose cube without y', (f) => (f.floors[0].looseCubes = [{ x: 1 }]), 'floors[0].looseCubes[0].y: is missing'],
+  ['a loose cube with a negative x', (f) => (f.floors[0].looseCubes = [{ x: -1, y: 1 }]), 'floors[0].looseCubes[0].x: must be a whole number of at least 0'],
+  ['an unknown loose cube property', (f) => (f.floors[0].looseCubes = [{ x: 1, y: 1, color: 'pink' }]), 'floors[0].looseCubes[0].color: is not a known property of a loose cube'],
+  ['a loose cube on the start', (f) => (f.floors[0].looseCubes = [{ x: 0, y: 1 }]), 'floors[0].looseCubes[0]: must be on a plain tile, but x 0, y 1 is a start tile'],
+  ['a loose cube on the goal', (f) => (f.floors[0].looseCubes = [{ x: 4, y: 2 }]), 'floors[0].looseCubes[0]: must be on a plain tile, but x 4, y 2 is a goal tile'],
+  ['a loose cube on empty space', (f) => (f.floors[0].looseCubes = [{ x: 9, y: 9 }]), 'floors[0].looseCubes[0]: must be on a plain tile, but x 9, y 9 is empty space'],
+  [
+    'two loose cubes in one position',
+    (f) => (f.floors[0].looseCubes = [{ x: 1, y: 1 }, { x: 1, y: 1 }]),
+    'floors[0].looseCubes[1]: is in the same position as floors[0].looseCubes[0] (x 1, y 1)',
+  ],
+  [
+    'a loose cube on a tile that is itself wrong',
+    (f, t) => {
+      t[1]!.type = 'lava';
+      f.floors[0].looseCubes = [{ x: 1, y: 1 }];
+    },
+    'floors[0].tiles[1].type: "lava" is not a known tile type', // Not also reported as empty space.
   ],
   ['no start', (_, t) => t.shift(), 'floors[0].tiles: must contain exactly one start tile, but has 0'],
   ['two starts', (_, t) => t.push({ x: 0, y: 0, type: 'start' }), 'floors[0].tiles: must contain exactly one start tile, but has 2'],

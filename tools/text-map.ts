@@ -7,13 +7,16 @@ export type ConvertResult =
   | { readonly ok: true; readonly json: string }
   | { readonly ok: false; readonly errors: readonly string[] };
 
-/** What each map character stands for. Null is empty space. */
+/** The tile each map character stands for. Null is empty space. */
 const TILE_TYPES: ReadonlyMap<string, Tile['type'] | null> = new Map([
   ['.', null],
   ['#', 'plain'],
   ['S', 'start'],
   ['G', 'goal'],
+  ['c', 'plain'],
 ]);
+
+const LOOSE_CUBE = 'c';
 
 const PROPERTY_KINDS: ReadonlyMap<string, 'text' | 'number'> = new Map([
   ['id', 'text'],
@@ -30,6 +33,12 @@ interface Line {
   readonly text: string;
 }
 
+/** What is on the map, as the level file lists it. */
+interface Floor {
+  readonly tiles: readonly object[];
+  readonly looseCubes: readonly object[];
+}
+
 type Properties = Readonly<Record<string, string | number>>;
 
 /** Returns the text of a valid level file, or everything wrong with the text map. */
@@ -37,11 +46,11 @@ export function convertTextMap(text: string): ConvertResult {
   const errors: string[] = [];
   const [propertyLines, rows] = splitTextMap(text);
   const { goalLength, ...properties } = readProperties(propertyLines, errors);
-  const tiles = readTiles(rows, goalLength, errors);
+  const floor = readMap(rows, goalLength, errors);
   if (rows.length === 0) errors.push('the map is missing. It goes after the properties and a blank line');
   if (errors.length > 0) return { ok: false, errors };
 
-  const json = toJson(properties, tiles);
+  const json = toJson(properties, floor);
   const loaded = loadLevel(json);
   if (loaded.ok) return { ok: true, json };
   // Every goal in the map shares one goalLength, so the same error can come up more than once.
@@ -80,8 +89,9 @@ function readProperties(lines: readonly Line[], errors: string[]): Properties {
   return properties;
 }
 
-function readTiles(rows: readonly Line[], goalLength: string | number | undefined, errors: string[]): object[] {
+function readMap(rows: readonly Line[], goalLength: string | number | undefined, errors: string[]): Floor {
   const tiles: object[] = [];
+  const looseCubes: object[] = [];
   rows.forEach(({ number, text }, y) => {
     const property = text.split(':', 1)[0]!.trim();
     if (text.includes(':') && PROPERTY_KINDS.has(property)) {
@@ -94,9 +104,10 @@ function readTiles(rows: readonly Line[], goalLength: string | number | undefine
         errors.push(`line ${number}, column ${x + 1}: ${JSON.stringify(character)} is not a known map character`);
       else if (type === 'goal') tiles.push({ x, y, type, length: goalLength });
       else if (type) tiles.push({ x, y, type });
+      if (character === LOOSE_CUBE) looseCubes.push({ x, y });
     });
   });
-  return tiles;
+  return { tiles, looseCubes };
 }
 
 /** Names the part of the text map that an error in the level file comes from. */
@@ -106,22 +117,24 @@ const formatTextMapError = ({ path, message }: LevelError): string =>
     path: path.replace(/^floors\[0\]\.tiles\[\d+\]\.length$/, 'goalLength').replace(/^floors\[0\]\.tiles$/, 'map'),
   });
 
-/** Writes one tile per line, so that level files stay readable. */
-function toJson(properties: Properties, tiles: readonly object[]): string {
+/** Writes one tile or loose cube per line, so that level files stay readable. */
+function toJson(properties: Properties, { tiles, looseCubes }: Floor): string {
   const propertyLines = Object.entries({ formatVersion: 1, ...properties }).map(
     ([name, value]) => `  "${name}": ${JSON.stringify(value)},`,
   );
-  const tileLines = tiles.map((tile) => {
-    const values = Object.entries(tile).filter(([, value]) => value !== undefined);
+  const objectLine = (object: object) => {
+    const values = Object.entries(object).filter(([, value]) => value !== undefined);
     return `        { ${values.map(([name, value]) => `"${name}": ${JSON.stringify(value)}`).join(', ')} }`;
-  });
+  };
+  const list = (name: string, objects: readonly object[]) =>
+    `      "${name}": [\n${objects.map(objectLine).join(',\n')}\n      ]`;
+  const lists = [list('tiles', tiles)];
+  if (looseCubes.length > 0) lists.push(list('looseCubes', looseCubes));
   return `{
 ${propertyLines.join('\n')}
   "floors": [
     {
-      "tiles": [
-${tileLines.join(',\n')}
-      ]
+${lists.join(',\n')}
     }
   ]
 }
