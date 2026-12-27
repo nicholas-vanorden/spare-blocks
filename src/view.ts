@@ -1,7 +1,7 @@
 // Draws a game state and animates moves. The rules decide every outcome; this only shows it.
 import * as THREE from 'three';
 import { positionKey, tileAt, type Level, type Position, type Tile } from './core/level';
-import { positionsUnder, type Block, type Direction, type MoveResult, type State } from './core/rules';
+import { positionsUnder, type Block, type Direction, type GameEvent, type MoveResult, type State } from './core/rules';
 
 const COLOR = {
   tile: 0xfff3d6,
@@ -64,6 +64,18 @@ function lidTexture(length: number): THREE.CanvasTexture {
 /** How far a block drops into the pits under it before it rests on the highest. */
 const sinkDistance = ({ elevations }: State, block: Block): number =>
   Math.min(...positionsUnder(block).map(({ x, y }) => -elevations[positionKey(x, y)]!));
+
+/** How far and for how long a block drops. */
+function drop({ type, block }: Exclude<GameEvent, { type: 'spawned' }>, before: State): { distance: number; ms: number } {
+  switch (type) {
+    case 'lost':
+      return { distance: FALL_DISTANCE, ms: FALL_MS };
+    case 'won':
+      return { distance: block.length, ms: SINK_MS };
+    case 'sunk':
+      return { distance: sinkDistance(before, block), ms: SINK_MS };
+  }
+}
 
 export class View {
   readonly #renderer: THREE.WebGLRenderer;
@@ -166,10 +178,9 @@ export class View {
         this.#build(state);
         await this.#tween(SPAWN_MS, (t) => (this.#moving.position.y = SPAWN_HEIGHT * (1 - t) ** 2));
       } else {
-        const { type, block } = event;
-        this.#build({ ...state, block, elevations: before.elevations }); // The pits are still open.
-        const distance = type === 'lost' ? FALL_DISTANCE : type === 'won' ? block.length : sinkDistance(before, block);
-        await this.#tween(type === 'lost' ? FALL_MS : SINK_MS, (t) => (this.#moving.position.y = -distance * t * t));
+        this.#build({ ...state, block: event.block, elevations: before.elevations }); // The pits are still open.
+        const { distance, ms } = drop(event, before);
+        await this.#tween(ms, (t) => (this.#moving.position.y = -distance * t * t));
       }
     }
     this.show(state);
@@ -236,7 +247,8 @@ export class View {
   /** A pit of the given original depth, filled up to `elevation` by sunk blocks. Neighboring pits share one opening. */
   #addPit({ x, y }: Position, depth: number, elevation: number): void {
     const { pitWall, pitBottom, deepPitBottom, tileSide, sunkBlock } = this.#materials;
-    this.#addHole({ x, y }, depth, depth > 1 ? deepPitBottom : pitBottom, pitWall, tileSide, ([dx, dy]) => {
+    const materials = { bottom: depth > 1 ? deepPitBottom : pitBottom, wall: pitWall, rim: tileSide };
+    this.#addOpening({ x, y }, depth, materials, ([dx, dy]) => {
       const neighbor = tileAt(this.#level, x + dx, y + dy);
       return neighbor?.type !== 'plain' || neighbor.elevation >= 0;
     });
@@ -247,18 +259,16 @@ export class View {
   /** The goal is a hole. It is open when the block in play has the right length, and otherwise has a lid showing it. */
   #addGoal({ x, y, length }: Extract<Tile, { type: 'goal' }>, open: boolean): void {
     const { goal, goalRim, lid } = this.#materials;
-    this.#addHole({ x, y }, length, goal, goal, goalRim, () => true);
+    this.#addOpening({ x, y }, length, { bottom: goal, wall: goal, rim: goalRim }, () => true);
     if (open) return;
     this.#addBox(lid, [x + 0.5, -0.05, y + 0.5], [0.86, 0.08, 0.86]).castShadow = false;
   }
 
-  /** `hasWall` says which sides have a wall and rim. */
-  #addHole(
+  /** Draws the inside of a goal or pit. `hasWall` says which sides have a wall and rim. */
+  #addOpening(
     { x, y }: Position,
     depth: number,
-    bottom: THREE.Material,
-    wall: THREE.Material,
-    rim: THREE.Material,
+    { bottom, wall, rim }: Readonly<Record<'bottom' | 'wall' | 'rim', THREE.Material>>,
     hasWall: (side: (typeof SIDES)[number]) => boolean,
   ): void {
     const middleX = x + 0.5;

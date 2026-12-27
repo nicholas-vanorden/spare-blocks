@@ -170,13 +170,11 @@ test('a sunk block is reported where it landed', () => {
 });
 
 test.each([
-  ['a flush tile', { '5,4': -1 }],
-  ['a filled pit', { '5,4': -1, '6,4': -1 }],
-])('a lying block partly over a pit and partly over %s bridges it', (name, elevations) => {
-  const level = board({ elevations });
-  const before = initialState(level);
-  // Fill the pit under one end first.
-  const state = name === 'a filled pit' ? { ...before, elevations: { ...elevations, '6,4': 0 } } : before;
+  ['a flush tile', { '5,4': -1 }, { '5,4': -1 }],
+  ['a filled pit', { '5,4': -1, '6,4': -1 }, { '5,4': -1, '6,4': 0 }],
+])('a lying block partly over a pit and partly over %s bridges it', (_, original, elevations) => {
+  const level = board({ elevations: original });
+  const state = { ...initialState(level), elevations };
   const result = move(level, state, 'R');
   expect(result).toEqual({
     state: { ...state, block: { x: 5, y: 4, orientation: 'x', length: 2 } },
