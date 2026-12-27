@@ -1,0 +1,62 @@
+{
+  "formatVersion": 1,
+  "id": "low-ceiling",
+  "name": "Low ceiling",
+  "tip": "You can only roll sideways under a ceiling, so a block longer than the gap won’t fit.",
+  "blocks": 1,
+  "floors": [
+    {
+      "tiles": [
+        { "x": 0, "y": 0, "type": "plain" },
+        { "x": 1, "y": 0, "type": "plain" },
+        { "x": 2, "y": 0, "type": "start" },
+        { "x": 3, "y": 0, "type": "plain" },
+        { "x": 4, "y": 0, "type": "plain", "elevation": 1 },
+        { "x": 5, "y": 0, "type": "plain" },
+        { "x": 6, "y": 0, "type": "plain" },
+        { "x": 7, "y": 0, "type": "plain" },
+        { "x": 8, "y": 0, "type": "plain" },
+        { "x": 0, "y": 1, "type": "plain" },
+        { "x": 1, "y": 1, "type": "plain" },
+        { "x": 2, "y": 1, "type": "plain" },
+        { "x": 3, "y": 1, "type": "plain" },
+        { "x": 4, "y": 1, "type": "plain", "elevation": 1 },
+        { "x": 5, "y": 1, "type": "plain" },
+        { "x": 6, "y": 1, "type": "plain" },
+        { "x": 7, "y": 1, "type": "plain" },
+        { "x": 8, "y": 1, "type": "plain" },
+        { "x": 0, "y": 2, "type": "plain" },
+        { "x": 1, "y": 2, "type": "plain" },
+        { "x": 2, "y": 2, "type": "plain" },
+        { "x": 3, "y": 2, "type": "plain" },
+        { "x": 4, "y": 2, "type": "low-ceiling" },
+        { "x": 5, "y": 2, "type": "plain" },
+        { "x": 6, "y": 2, "type": "plain" },
+        { "x": 7, "y": 2, "type": "plain" },
+        { "x": 8, "y": 2, "type": "plain" },
+        { "x": 0, "y": 3, "type": "plain" },
+        { "x": 1, "y": 3, "type": "plain" },
+        { "x": 2, "y": 3, "type": "plain" },
+        { "x": 3, "y": 3, "type": "plain" },
+        { "x": 4, "y": 3, "type": "low-ceiling" },
+        { "x": 5, "y": 3, "type": "plain" },
+        { "x": 6, "y": 3, "type": "plain" },
+        { "x": 7, "y": 3, "type": "plain" },
+        { "x": 8, "y": 3, "type": "plain" },
+        { "x": 0, "y": 4, "type": "plain" },
+        { "x": 1, "y": 4, "type": "plain" },
+        { "x": 2, "y": 4, "type": "plain" },
+        { "x": 3, "y": 4, "type": "plain" },
+        { "x": 4, "y": 4, "type": "plain", "elevation": 1 },
+        { "x": 5, "y": 4, "type": "plain" },
+        { "x": 6, "y": 4, "type": "goal", "length": 3 },
+        { "x": 7, "y": 4, "type": "plain" },
+        { "x": 8, "y": 4, "type": "plain" }
+      ],
+      "looseCubes": [
+        { "x": 5, "y": 0 },
+        { "x": 0, "y": 3 }
+      ]
+    }
+  ]
+}

@@ -23,6 +23,7 @@ const MAX_ELEVATION = 20;
 const TILE_PROPERTIES: Readonly<Record<Tile['type'], readonly string[]>> = {
   plain: [],
   start: [],
+  'low-ceiling': [],
   goal: ['length'],
 };
 

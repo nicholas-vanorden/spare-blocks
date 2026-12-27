@@ -2,13 +2,14 @@
   import { onMount } from 'svelte';
   import type { Level } from './core/level';
   import { formatError } from './core/load-level';
-  import { initialState, move, type Direction, type GameEvent, type MoveResult, type State } from './core/rules';
+  import { initialState, move, refusalReason, type Direction, type GameEvent, type MoveResult, type State } from './core/rules';
   import { fetchLevels, type LevelEntry } from './level-source';
   import { View } from './view';
 
   /** With more blocks than this, their number is shown instead of a picture of each. */
   const MAX_PICTURED_BLOCKS = 10;
   const HELP = 'Arrow keys or WASD to roll.';
+  const NO_ROOM = 'There’s no room to tip under the low ceiling.';
   const DIRECTIONS: Partial<Record<string, Direction>> = {
     ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R',
     w: 'U', s: 'D', a: 'L', d: 'R',
@@ -67,7 +68,10 @@
     if (!level || !current || !view || animating) return;
     const before = current;
     const result = move(level, before, direction);
-    if (!result) return;
+    if (!result) {
+      if (!ended) message = refusalReason(level, before, direction) === 'low-ceiling' ? NO_ROOM : HELP;
+      return;
+    }
     animating = true;
     await view.play(before, result, direction);
     current = result.state; // Only now, so that the number of blocks left doesn't give away the outcome early.

@@ -57,6 +57,7 @@ S#######
 | `#` | Plain tile |
 | `S` | Start |
 | `G` | Goal |
+| `T` | Low ceiling |
 | `1` to `9` | Pit of that depth |
 | `W` | Raised tile |
 | `c` | Plain tile with a loose cube on it |
