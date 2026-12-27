@@ -20,6 +20,8 @@ Needs Node.js 22.18 or later. Run `npm install` once, then:
 
 Add a level file to `public/levels/` and list it in `public/levels/index.json`, in playing order. No code change is needed. `public/levels/first-roll.json` is an example of the format. A starting length or goal length can be at most 20.
 
+A plain tile can have an `elevation`, a whole number from -20 to 20. Below 0 is a pit of that depth. Above 0 is a raised tile, which blocks can't land on. Left out, it is 0.
+
 The build fails if a core level is invalid or can't be solved, or if the index lists a missing file or two levels with the same `id`.
 
 ## Drafting a level as a text map
@@ -55,6 +57,8 @@ S#######
 | `#` | Plain tile |
 | `S` | Start |
 | `G` | Goal |
+| `1` to `9` | Pit of that depth |
+| `W` | Raised tile |
 
 Each character is one position. Rows can be different lengths: anything past the end of a row is empty space, and so is a blank row inside the map. Blank rows above and below the map are ignored, and so are spaces at the end of a row. Spaces anywhere else are mistakes.
 

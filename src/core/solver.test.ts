@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import firstRoll from '../../public/levels/first-roll.json?raw';
+import sacrifice from '../../public/levels/sacrifice.json?raw';
 import { loadLevel } from './load-level.ts';
 import { initialState, move } from './rules.ts';
 import { solve } from './solver.ts';
@@ -43,6 +44,17 @@ test('First roll takes 8 moves', () => {
   let state = initialState(level);
   for (const direction of result.path) state = move(level, state, direction)!.state;
   expect(state.status).toBe('won');
+});
+
+test('Sacrifice takes 14 moves', () => {
+  const result = solve(load(sacrifice), LIMIT);
+  if (result.outcome !== 'solved') throw new Error(result.outcome);
+  expect(result.path).toHaveLength(14);
+});
+
+test('Sacrifice is unsolvable with one block', () => {
+  const level = load(JSON.stringify({ ...JSON.parse(sacrifice), blocks: 1 }));
+  expect(solve(level, LIMIT)).toEqual({ outcome: 'unsolvable' });
 });
 
 test('a solved level has the shortest path', () => {
