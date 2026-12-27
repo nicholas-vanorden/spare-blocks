@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import firstRoll from '../../public/levels/first-roll.json?raw';
 import sacrifice from '../../public/levels/sacrifice.json?raw';
+import sticky from '../../public/levels/sticky.json?raw';
 import { loadLevel } from './load-level.ts';
 import { initialState, move } from './rules.ts';
 import { solve } from './solver.ts';
@@ -35,11 +36,14 @@ const corridor = (length: number) =>
     }),
   );
 
-test('First roll takes 8 moves', () => {
-  const level = load(firstRoll);
+test.each([
+  ['First roll', firstRoll, 8],
+  ['Sticky', sticky, 11],
+])('%s takes the fewest moves the prototype found', (_, text, moves) => {
+  const level = load(text);
   const result = solve(level, LIMIT);
   if (result.outcome !== 'solved') throw new Error(result.outcome);
-  expect(result.path).toHaveLength(8);
+  expect(result.path).toHaveLength(moves);
 
   let state = initialState(level);
   for (const direction of result.path) state = move(level, state, direction)!.state;

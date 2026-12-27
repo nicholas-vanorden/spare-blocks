@@ -8,6 +8,7 @@ const COLOR = {
   tileAlternate: 0xf7e3b5,
   tileSide: 0x9c5a3c,
   block: 0xd3224a,
+  looseCube: 0xff8fa6,
   goal: 0x2a1430,
   goalRim: 0xd3224a,
   raisedTile: 0x5b2a4a,
@@ -21,9 +22,11 @@ const ROLL_MS = 170;
 const FALL_MS = 420;
 const SINK_MS = 300;
 const SPAWN_MS = 280;
+const HOP_MS = 160;
 const FALL_DISTANCE = 14;
 const SPAWN_HEIGHT = 6;
 const RAISED_TILE_HEIGHT = 0.8;
+const HOP_HEIGHT = 0.22;
 
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 
@@ -66,7 +69,7 @@ const sinkDistance = ({ elevations }: State, block: Block): number =>
   Math.min(...positionsUnder(block).map(({ x, y }) => -elevations[positionKey(x, y)]!));
 
 /** How far and for how long a block drops. */
-function drop({ type, block }: Exclude<GameEvent, { type: 'spawned' }>, before: State): { distance: number; ms: number } {
+function drop({ type, block }: Extract<GameEvent, { block: Block }>, before: State): { distance: number; ms: number } {
   switch (type) {
     case 'lost':
       return { distance: FALL_DISTANCE, ms: FALL_MS };
@@ -92,6 +95,7 @@ export class View {
     tileAlternate: material(COLOR.tileAlternate),
     tileSide: material(COLOR.tileSide),
     block: material(COLOR.block, 0.42),
+    looseCube: material(COLOR.looseCube, 0.42),
     goal: material(COLOR.goal),
     goalRim: material(COLOR.goalRim),
     raisedTile: material(COLOR.raisedTile),
@@ -177,11 +181,15 @@ export class View {
       if (event.type === 'spawned') {
         this.#build(state);
         await this.#tween(SPAWN_MS, (t) => (this.#moving.position.y = SPAWN_HEIGHT * (1 - t) ** 2));
-      } else {
+      } else if (event.type !== 'attached') {
         this.#build({ ...state, block: event.block, elevations: before.elevations }); // The pits are still open.
         const { distance, ms } = drop(event, before);
         await this.#tween(ms, (t) => (this.#moving.position.y = -distance * t * t));
       }
+    }
+    if (events.some((event) => event.type === 'attached')) {
+      this.#build(state);
+      await this.#tween(HOP_MS, (t) => (this.#moving.position.y = HOP_HEIGHT * Math.sin(t * Math.PI)));
     }
     this.show(state);
   }
@@ -220,7 +228,7 @@ export class View {
     this.#renderer.render(this.#scene, this.#camera);
   }
 
-  #build({ block, status, elevations }: State): void {
+  #build({ block, status, elevations, looseCubes }: State): void {
     this.#board.clear();
     this.#moving.clear();
     this.#moving.position.y = status === 'won' && block ? -block.length : 0; // A winning block fills the goal.
@@ -230,6 +238,8 @@ export class View {
       else if (tile.elevation > 0) this.#addRaised(tile);
       else this.#addPit(tile, -tile.elevation, elevations[positionKey(tile.x, tile.y)]!);
     }
+    for (const { x, y } of looseCubes)
+      this.#board.add(this.#cubeMesh(this.#materials.looseCube, [x + 0.5, 0.5, y + 0.5]));
     if (block) this.#moving.add(this.#blockMesh(block));
   }
 

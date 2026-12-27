@@ -59,6 +59,7 @@ S#######
 | `G` | Goal |
 | `1` to `9` | Pit of that depth |
 | `W` | Raised tile |
+| `c` | Plain tile with a loose cube on it |
 
 Each character is one position. Rows can be different lengths: anything past the end of a row is empty space, and so is a blank row inside the map. Blank rows above and below the map are ignored, and so are spaces at the end of a row. Spaces anywhere else are mistakes.
 

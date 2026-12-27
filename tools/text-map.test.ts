@@ -66,6 +66,18 @@ test('digits are pits of that depth, and W is a raised tile', () => {
   ]);
 });
 
+test('a loose cube sits on a plain tile', () => {
+  expect(JSON.parse(convert(`${HEADER}\n\nS#G\n.c`)).floors[0]).toEqual({
+    tiles: [
+      { x: 0, y: 0, type: 'start' },
+      { x: 1, y: 0, type: 'plain' },
+      { x: 2, y: 0, type: 'goal', length: 2 },
+      { x: 1, y: 1, type: 'plain' },
+    ],
+    looseCubes: [{ x: 1, y: 1 }],
+  });
+});
+
 test('the starting length is optional', () => {
   const file = JSON.parse(convert(`${HEADER}\nstartLength: 3\n\nS#G`));
   expect(file.startLength).toBe(3);

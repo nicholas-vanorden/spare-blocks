@@ -19,6 +19,8 @@ export interface State {
    * obstacle. Always has every pit in the same order, so that equal states also look the same as JSON.
    */
   readonly elevations: Readonly<Record<string, number>>;
+  /** Always sorted by y and then x, so that equal states look the same. */
+  readonly looseCubes: readonly Position[];
   readonly status: 'playing' | 'won' | 'out-of-blocks';
 }
 
@@ -28,6 +30,8 @@ export type GameEvent =
   | { readonly type: 'lost'; readonly block: Block }
   /** The block sank into the pits under it. */
   | { readonly type: 'sunk'; readonly block: Block }
+  /** A loose cube, which was at `position`, joined the block. */
+  | { readonly type: 'attached'; readonly position: Position }
   /** The next block appeared on the start. */
   | { readonly type: 'spawned' };
 
@@ -52,6 +56,7 @@ export const initialState = (level: Level): State => ({
   block: blockOnStart(level),
   blocksLeft: level.blocks,
   elevations: pitElevations(level),
+  looseCubes: level.looseCubes,
   status: 'playing',
 });
 
@@ -97,10 +102,43 @@ function useUpBlock(level: Level, state: State, gone: GameEvent): MoveResult {
     : { state: { ...state, block: null, blocksLeft, status: 'out-of-blocks' }, events: [gone] };
 }
 
+/** The positions next to the block where it attaches a loose cube, each with the block that results. */
+function attachPoints(block: Block): { position: Position; grown: Block }[] {
+  const { x, y, orientation } = block;
+  const length = block.length + 1;
+  const far = positionsUnder(block).at(-1)!;
+  const points: { position: Position; grown: Block }[] = [];
+  if (orientation === 'x' || block.length === 1)
+    points.push(
+      { position: { x: far.x + 1, y }, grown: { x, y, orientation: 'x', length } },
+      { position: { x: x - 1, y }, grown: { x: x - 1, y, orientation: 'x', length } },
+    );
+  if (orientation === 'y' || block.length === 1)
+    points.push(
+      { position: { x, y: far.y + 1 }, grown: { x, y, orientation: 'y', length } },
+      { position: { x, y: y - 1 }, grown: { x, y: y - 1, orientation: 'y', length } },
+    );
+  return points;
+}
+
+const isAt = ({ x, y }: Position) => (other: Position): boolean => other.x === x && other.y === y;
+
+/** Joins loose cubes to a block that has come to rest, until none touch it where it can attach them. */
+function attach(state: State, block: Block): MoveResult {
+  const point = attachPoints(block).find(({ position }) => state.looseCubes.some(isAt(position)));
+  if (!point) return { state: { ...state, block }, events: [] };
+  const isAttached = isAt(point.position);
+  const looseCubes = state.looseCubes.filter((cube) => !isAttached(cube));
+  const rest = attach({ ...state, looseCubes }, point.grown);
+  return { state: rest.state, events: [{ type: 'attached', position: point.position }, ...rest.events] };
+}
+
 /** Whether something at a position stops a block from landing there. */
-function isSolid(level: Level, state: State, { x, y }: Position): boolean {
+function isSolid(level: Level, state: State, position: Position): boolean {
+  const { x, y } = position;
   const tile = tileAt(level, x, y);
-  return tile?.type === 'plain' && (state.elevations[positionKey(x, y)] ?? tile.elevation) > 0;
+  const isObstacle = tile?.type === 'plain' && (state.elevations[positionKey(x, y)] ?? tile.elevation) > 0;
+  return isObstacle || state.looseCubes.some(isAt(position));
 }
 
 /** Returns the outcome of a roll, or null if it is refused. */
@@ -112,5 +150,5 @@ export function move(level: Level, state: State, direction: Direction): MoveResu
   if (positionsUnder(block).some(({ x, y }) => !tileAt(level, x, y))) return useUpBlock(level, state, { type: 'lost', block });
   const elevations = sink(state, block);
   if (elevations) return useUpBlock(level, { ...state, elevations }, { type: 'sunk', block });
-  return { state: { ...state, block }, events: [] };
+  return attach(state, block);
 }

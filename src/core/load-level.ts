@@ -116,7 +116,7 @@ function readLevel(reader: Reader, value: unknown): Level | undefined {
   return { id, name, tip, blocks, startLength, ...floor };
 }
 
-type Floor = Pick<Level, 'width' | 'height' | 'start' | 'tiles'>;
+type Floor = Pick<Level, 'width' | 'height' | 'start' | 'tiles' | 'looseCubes'>;
 
 function readFloors(reader: Reader, value: unknown): Floor | undefined {
   const floors = reader.list(value, 'floors');
@@ -125,11 +125,17 @@ function readFloors(reader: Reader, value: unknown): Floor | undefined {
 
   const floor = reader.object(floors[0], 'floors[0]');
   if (!floor) return;
-  reader.onlyProperties(floor, ['tiles'], 'floors[0].');
-  return readTiles(reader, floor.tiles, 'floors[0].tiles');
+  reader.onlyProperties(floor, ['tiles', 'looseCubes'], 'floors[0].');
+  const errorsBefore = reader.errors.length;
+  const grid = readTiles(reader, floor.tiles, 'floors[0].tiles');
+  // A tile with an error is missing from the grid, so what is on it can't be judged.
+  const tiles = reader.errors.length === errorsBefore ? grid?.tiles : undefined;
+  const looseCubes =
+    floor.looseCubes === undefined ? [] : readLooseCubes(reader, floor.looseCubes, 'floors[0].looseCubes', tiles);
+  return grid && looseCubes && { ...grid, looseCubes };
 }
 
-function readTiles(reader: Reader, value: unknown, path: string): Floor | undefined {
+function readTiles(reader: Reader, value: unknown, path: string): Omit<Floor, 'looseCubes'> | undefined {
   const list = reader.list(value, path);
   if (!list) return;
 
@@ -149,9 +155,7 @@ function readTiles(reader: Reader, value: unknown, path: string): Floor | undefi
     const tile = readTile(reader, item, tilePath);
     if (!tile) return;
     const key = positionKey(tile.x, tile.y);
-    const other = pathByPosition.get(key);
-    if (other) return reader.fail(tilePath, `is in the same position as ${other} (x ${tile.x}, y ${tile.y})`);
-    pathByPosition.set(key, tilePath);
+    if (!claimPosition(reader, pathByPosition, tile, tilePath)) return;
     tiles.set(key, tile);
     if (tile.type === 'start') start = { x: tile.x, y: tile.y };
     width = Math.max(width, tile.x + 1);
@@ -161,6 +165,51 @@ function readTiles(reader: Reader, value: unknown, path: string): Floor | undefi
   if (starts !== 1) reader.fail(path, `must contain exactly one start tile, but has ${starts}`);
   if (goals !== 1) reader.fail(path, `must contain exactly one goal tile, but has ${goals}`);
   return start && { width, height, start, tiles };
+}
+
+/** Adds what is at `path` to `pathByPosition`, or an error if something in the same list is already there. */
+function claimPosition(reader: Reader, pathByPosition: Map<string, string>, { x, y }: Position, path: string): boolean {
+  const key = positionKey(x, y);
+  const other = pathByPosition.get(key);
+  if (other) reader.fail(path, `is in the same position as ${other} (x ${x}, y ${y})`);
+  else pathByPosition.set(key, path);
+  return other === undefined;
+}
+
+/** Why a loose cube can't be on a tile, or undefined if it can. */
+function looseCubeProblem(tile: Tile | undefined): string | undefined {
+  if (!tile) return 'is empty space';
+  if (tile.type !== 'plain') return `is a ${tile.type} tile`;
+  return tile.elevation === 0 ? undefined : `has an elevation of ${tile.elevation}`;
+}
+
+/** Reads loose cubes, and checks what they are on if `tiles` is given. */
+function readLooseCubes(
+  reader: Reader,
+  value: unknown,
+  path: string,
+  tiles: ReadonlyMap<string, Tile> | undefined,
+): Position[] | undefined {
+  const list = reader.list(value, path);
+  if (!list) return;
+
+  const cubes: Position[] = [];
+  const pathByPosition = new Map<string, string>();
+  list.forEach((item, i) => {
+    const cubePath = `${path}[${i}]`;
+    const cube = reader.object(item, cubePath);
+    if (!cube) return;
+    reader.onlyProperties(cube, ['x', 'y'], `${cubePath}.`, ' of a loose cube');
+    const x = reader.wholeNumber(cube.x, `${cubePath}.x`, 0);
+    const y = reader.wholeNumber(cube.y, `${cubePath}.y`, 0);
+    if (x === undefined || y === undefined) return;
+
+    if (!claimPosition(reader, pathByPosition, { x, y }, cubePath)) return;
+    const problem = tiles && looseCubeProblem(tiles.get(positionKey(x, y)));
+    if (problem) reader.fail(cubePath, `must be on a plain tile with an elevation of 0, but x ${x}, y ${y} ${problem}`);
+    cubes.push({ x, y });
+  });
+  return cubes.sort((a, b) => a.y - b.y || a.x - b.x);
 }
 
 function readTile(reader: Reader, value: unknown, path: string): Tile | undefined {

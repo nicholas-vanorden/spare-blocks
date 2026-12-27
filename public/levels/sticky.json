@@ -1,0 +1,55 @@
+{
+  "formatVersion": 1,
+  "id": "sticky",
+  "name": "Sticky",
+  "tip": "This hole needs a longer block. Touch the pink cube with an end of yours.",
+  "blocks": 1,
+  "floors": [
+    {
+      "tiles": [
+        { "x": 0, "y": 0, "type": "plain" },
+        { "x": 1, "y": 0, "type": "plain" },
+        { "x": 2, "y": 0, "type": "plain" },
+        { "x": 3, "y": 0, "type": "plain" },
+        { "x": 4, "y": 0, "type": "plain" },
+        { "x": 5, "y": 0, "type": "plain" },
+        { "x": 6, "y": 0, "type": "plain" },
+        { "x": 7, "y": 0, "type": "goal", "length": 3 },
+        { "x": 0, "y": 1, "type": "plain" },
+        { "x": 1, "y": 1, "type": "plain" },
+        { "x": 2, "y": 1, "type": "plain" },
+        { "x": 3, "y": 1, "type": "plain" },
+        { "x": 4, "y": 1, "type": "plain" },
+        { "x": 5, "y": 1, "type": "plain" },
+        { "x": 6, "y": 1, "type": "plain" },
+        { "x": 7, "y": 1, "type": "plain" },
+        { "x": 0, "y": 2, "type": "plain" },
+        { "x": 1, "y": 2, "type": "plain" },
+        { "x": 2, "y": 2, "type": "plain" },
+        { "x": 3, "y": 2, "type": "plain" },
+        { "x": 4, "y": 2, "type": "plain" },
+        { "x": 5, "y": 2, "type": "plain" },
+        { "x": 6, "y": 2, "type": "plain" },
+        { "x": 7, "y": 2, "type": "plain" },
+        { "x": 0, "y": 3, "type": "plain" },
+        { "x": 1, "y": 3, "type": "start" },
+        { "x": 2, "y": 3, "type": "plain" },
+        { "x": 3, "y": 3, "type": "plain" },
+        { "x": 4, "y": 3, "type": "plain" },
+        { "x": 5, "y": 3, "type": "plain" },
+        { "x": 6, "y": 3, "type": "plain" },
+        { "x": 7, "y": 3, "type": "plain" },
+        { "x": 1, "y": 4, "type": "plain" },
+        { "x": 2, "y": 4, "type": "plain" },
+        { "x": 3, "y": 4, "type": "plain" },
+        { "x": 4, "y": 4, "type": "plain" },
+        { "x": 5, "y": 4, "type": "plain" },
+        { "x": 6, "y": 4, "type": "plain" },
+        { "x": 7, "y": 4, "type": "plain" }
+      ],
+      "looseCubes": [
+        { "x": 3, "y": 2 }
+      ]
+    }
+  ]
+}
