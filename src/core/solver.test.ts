@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import firstRoll from '../../public/levels/first-roll.json?raw';
+import lowCeiling from '../../public/levels/low-ceiling.json?raw';
 import sacrifice from '../../public/levels/sacrifice.json?raw';
 import sticky from '../../public/levels/sticky.json?raw';
 import { loadLevel } from './load-level.ts';
@@ -39,6 +40,7 @@ const corridor = (length: number) =>
 test.each([
   ['First roll', firstRoll, 8],
   ['Sticky', sticky, 11],
+  ['Low ceiling', lowCeiling, 15],
 ])('%s takes the fewest moves the prototype found', (_, text, moves) => {
   const level = load(text);
   const result = solve(level, LIMIT);

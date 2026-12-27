@@ -66,6 +66,11 @@ test('digits are pits of that depth, and W is a raised tile', () => {
   ]);
 });
 
+test('T is a low ceiling tile', () => {
+  const { tiles } = JSON.parse(convert(`${HEADER}\n\nSTG`)).floors[0];
+  expect(tiles[1]).toEqual({ x: 1, y: 0, type: 'low-ceiling' });
+});
+
 test('a loose cube sits on a plain tile', () => {
   expect(JSON.parse(convert(`${HEADER}\n\nS#G\n.c`)).floors[0]).toEqual({
     tiles: [

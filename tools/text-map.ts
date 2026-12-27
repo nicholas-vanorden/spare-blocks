@@ -21,6 +21,7 @@ const TILES: ReadonlyMap<string, TileProperties | null> = new Map<string, TilePr
   ['#', { type: 'plain' }],
   ['S', { type: 'start' }],
   ['G', { type: 'goal' }],
+  ['T', { type: 'low-ceiling' }],
   [LOOSE_CUBE, { type: 'plain' }],
   ['W', { type: 'plain', elevation: 1 }],
   ...Array.from({ length: 9 }, (_, i) => [`${i + 1}`, { type: 'plain', elevation: -(i + 1) }] as const),
