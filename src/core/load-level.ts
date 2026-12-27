@@ -1,4 +1,4 @@
-import { positionKey, type Level, type Position, type Tile } from './level';
+import { positionKey, type Level, type Position, type Tile } from './level.ts';
 
 export interface LevelError {
   /** Where the problem is, such as `floors[0].tiles[3].type`. Empty for the file as a whole. */
@@ -6,12 +6,16 @@ export interface LevelError {
   readonly message: string;
 }
 
+export const formatError = ({ path, message }: LevelError): string => (path ? `${path}: ${message}` : message);
+
 export type LoadResult =
   | { readonly ok: true; readonly level: Level }
   | { readonly ok: false; readonly errors: readonly LevelError[] };
 
 const FORMAT_VERSION = 1;
 const DEFAULT_START_LENGTH = 2;
+/** The longest starting length and goal length. A huge one in an untrusted file could freeze the game. */
+const MAX_LENGTH = 20;
 
 /** The properties each tile type has besides `x`, `y` and `type`. */
 const TILE_PROPERTIES: Readonly<Record<Tile['type'], readonly string[]>> = {
@@ -63,11 +67,16 @@ class Reader {
     return typeof value === 'string' && value !== '' ? value : this.fail(path, 'must be text that is not empty');
   }
 
-  wholeNumber(value: unknown, path: string, min: number): number | undefined {
+  wholeNumber(value: unknown, path: string, min: number, max?: number): number | undefined {
     if (value === undefined) return this.fail(path, 'is missing');
-    return Number.isSafeInteger(value) && (value as number) >= min
-      ? (value as number)
-      : this.fail(path, `must be a whole number of at least ${min}`);
+    if (Number.isSafeInteger(value) && (value as number) >= min && (value as number) <= (max ?? Infinity))
+      return value as number;
+    return this.fail(path, `must be a whole number ${max === undefined ? `of at least ${min}` : `from ${min} to ${max}`}`);
+  }
+
+  /** The length of a block, or the one a goal needs. */
+  length(value: unknown, path: string): number | undefined {
+    return this.wholeNumber(value, path, 1, MAX_LENGTH);
   }
 
   onlyProperties(object: JsonObject, known: readonly string[], prefix: string, owner = ''): void {
@@ -90,7 +99,7 @@ function readLevel(reader: Reader, value: unknown): Level | undefined {
   const tip = reader.text(file.tip, 'tip');
   const blocks = reader.wholeNumber(file.blocks, 'blocks', 1);
   const startLength =
-    file.startLength === undefined ? DEFAULT_START_LENGTH : reader.wholeNumber(file.startLength, 'startLength', 1);
+    file.startLength === undefined ? DEFAULT_START_LENGTH : reader.length(file.startLength, 'startLength');
   const floor = readFloors(reader, file.floors);
 
   if (id === undefined || name === undefined || tip === undefined) return;
@@ -156,7 +165,7 @@ function readTile(reader: Reader, value: unknown, path: string): Tile | undefine
 
   reader.onlyProperties(tile, ['x', 'y', 'type', ...TILE_PROPERTIES[type]], `${path}.`, ` of a ${type} tile`);
   if (type === 'goal') {
-    const length = reader.wholeNumber(tile.length, `${path}.length`, 1);
+    const length = reader.length(tile.length, `${path}.length`);
     return x === undefined || y === undefined || length === undefined ? undefined : { x, y, type, length };
   }
   return x === undefined || y === undefined ? undefined : { x, y, type };

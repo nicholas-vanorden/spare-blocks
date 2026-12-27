@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Level } from './core/level';
+  import { formatError } from './core/load-level';
   import { initialState, move, type Direction, type GameEvent, type State } from './core/rules';
   import { fetchLevels, type LevelEntry } from './level-source';
   import { View } from './view';
@@ -48,7 +49,7 @@
     if (!result.ok) {
       level = current = undefined;
       message = '';
-      errors = result.errors.map(({ path, message }) => [file, path, message].filter(Boolean).join(': '));
+      errors = result.errors.map((error) => `${file}: ${formatError(error)}`);
       return;
     }
     errors = [];

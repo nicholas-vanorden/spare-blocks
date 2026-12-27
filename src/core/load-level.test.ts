@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { tileAt } from './level';
-import { loadLevel } from './load-level';
+import { tileAt } from './level.ts';
+import { loadLevel } from './load-level.ts';
 
 const validFile = () => ({
   formatVersion: 1,
@@ -48,6 +48,15 @@ test('the starting length defaults to 2', () => {
   expect(loadValid(file).startLength).toBe(2);
 });
 
+test('a start and goal length of 20 are allowed', () => {
+  const file = validFile();
+  file.startLength = 20;
+  file.floors[0]!.tiles[2]!.length = 20;
+  const level = loadValid(file);
+  expect(level.startLength).toBe(20);
+  expect(tileAt(level, 4, 2)).toMatchObject({ length: 20 });
+});
+
 type Json = Record<string, any>;
 
 /** The errors for a valid file after `change` has broken it, as "path: message". */
@@ -78,8 +87,9 @@ test.each<[string, (file: Json, tiles: Json[]) => void, string]>([
   ['missing blocks', (f) => delete f.blocks, 'blocks: is missing'],
   ['no blocks', (f) => (f.blocks = 0), 'blocks: must be a whole number of at least 1'],
   ['a fraction of a block', (f) => (f.blocks = 1.5), 'blocks: must be a whole number of at least 1'],
-  ['a start length of 0', (f) => (f.startLength = 0), 'startLength: must be a whole number of at least 1'],
-  ['a start length in text', (f) => (f.startLength = '2'), 'startLength: must be a whole number of at least 1'],
+  ['a start length of 0', (f) => (f.startLength = 0), 'startLength: must be a whole number from 1 to 20'],
+  ['a start length in text', (f) => (f.startLength = '2'), 'startLength: must be a whole number from 1 to 20'],
+  ['a start length over 20', (f) => (f.startLength = 21), 'startLength: must be a whole number from 1 to 20'],
   ['an unknown level property', (f) => (f.author = 'me'), 'author: is not a known property'],
   ['missing floors', (f) => delete f.floors, 'floors: is missing'],
   ['floors that are not a list', (f) => (f.floors = {}), 'floors: must be a list'],
@@ -98,7 +108,8 @@ test.each<[string, (file: Json, tiles: Json[]) => void, string]>([
   ['an unknown tile property', (_, t) => (t[1]!.color = 'red'), 'floors[0].tiles[1].color: is not a known property of a plain tile'],
   ['a length on a plain tile', (_, t) => (t[1]!.length = 2), 'floors[0].tiles[1].length: is not a known property of a plain tile'],
   ['a goal without a length', (_, t) => delete t[2]!.length, 'floors[0].tiles[2].length: is missing'],
-  ['a goal length of 0', (_, t) => (t[2]!.length = 0), 'floors[0].tiles[2].length: must be a whole number of at least 1'],
+  ['a goal length of 0', (_, t) => (t[2]!.length = 0), 'floors[0].tiles[2].length: must be a whole number from 1 to 20'],
+  ['a goal length over 20', (_, t) => (t[2]!.length = 21), 'floors[0].tiles[2].length: must be a whole number from 1 to 20'],
   [
     'two tiles in one position',
     (_, t) => t.push({ x: 1, y: 1, type: 'plain' }),

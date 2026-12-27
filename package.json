@@ -3,11 +3,15 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "dev": "vite",
-    "check": "tsc -p src/core && svelte-check --fail-on-warnings",
+    "check": "tsc -p src/core && tsc -p tools && svelte-check --fail-on-warnings",
     "test": "vitest run",
-    "build": "npm run check && npm test && vite build",
+    "check-core-levels": "node tools/check-level.ts public/levels",
+    "build": "npm run check && npm test && npm run check-core-levels && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -16,6 +20,7 @@
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@types/node": "^22.20.8",
     "@types/three": "0.180.0",
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.2",

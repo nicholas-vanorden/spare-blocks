@@ -1,6 +1,7 @@
-import { tileAt, type Level, type Position } from './level';
+import { tileAt, type Level, type Position } from './level.ts';
 
-export type Direction = 'U' | 'D' | 'L' | 'R';
+export const DIRECTIONS = ['U', 'D', 'L', 'R'] as const;
+export type Direction = (typeof DIRECTIONS)[number];
 
 /** `x` and `y` are the lowest it covers. A lying block's orientation is the axis it lies along. */
 export interface Block extends Position {
