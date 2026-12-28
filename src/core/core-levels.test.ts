@@ -1,4 +1,4 @@
-// Shows that four core levels need the mechanic they are built around, which the six levels from the prototype don't.
+// Shows that four core levels need the mechanic they are built around, which the six original levels don't.
 //
 // The method: take the mechanic away, and have the solver prove that the level can no longer be solved. The solver then
 // searches every position that can be reached without the mechanic, so every solution of the real level must use it. For
