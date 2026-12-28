@@ -256,9 +256,15 @@ function settle(level: Level, state: State, block: Block): MoveResult {
   return { state: next.state, events: [...removed.events, ...next.events] };
 }
 
-/** Opens every group whose switches are all under the block or loose cubes, now that everything has come to rest. */
-function openGroups(level: Level, state: State): MoveResult {
-  const down = [...(state.block ? positionsUnder(state.block) : []), ...state.looseCubes];
+/** Every position under the block or a loose cube, where a switch is held down. */
+export const coveredPositions = ({ block, looseCubes }: State): Position[] => [
+  ...(block ? positionsUnder(block) : []),
+  ...looseCubes,
+];
+
+/** Opens every group whose switches are all covered, now that everything has come to rest. */
+function openCoveredGroups(level: Level, state: State): MoveResult {
+  const down = coveredPositions(state);
   const opened = [...level.switchGroups]
     .filter(([group, switches]) => !state.openGroups.includes(group) && switches.every((at) => down.some(isAt(at))))
     .map(([group]) => group);
@@ -291,6 +297,6 @@ export function move(level: Level, state: State, chosen: Move): MoveResult | nul
   const landed = cut(level, state, rolled(state.block, chosen));
   const settled = settle(level, landed.state, landed.block);
   // Only a roll can open a group. A swap leaves the same positions covered.
-  const after = settled.state.status === 'won' ? { state: settled.state, events: [] } : openGroups(level, settled.state);
+  const after = settled.state.status === 'won' ? { state: settled.state, events: [] } : openCoveredGroups(level, settled.state);
   return { state: after.state, events: [...landed.events, ...settled.events, ...after.events] };
 }

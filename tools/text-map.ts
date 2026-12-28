@@ -18,22 +18,28 @@ interface TileProperties {
 interface Meaning {
   /** Null is empty space. */
   readonly tile: TileProperties | null;
-  readonly hasCube?: boolean;
+  readonly hasLooseCube?: boolean;
 }
 
-/** The letters that stand for a group. The others are left out because one of their cases has another meaning. */
-const GROUP_LETTERS = [...'abdefhijklmnopqruvxyz'];
-
-/** The characters that mean the same in every text map. */
-const MEANINGS: ReadonlyMap<string, Meaning> = new Map<string, Meaning>([
+const UNGROUPED_MEANINGS: ReadonlyMap<string, Meaning> = new Map<string, Meaning>([
   ['.', { tile: null }],
   ['#', { tile: { type: 'plain' } }],
   ['S', { tile: { type: 'start' } }],
   ['G', { tile: { type: 'goal' } }],
   ['T', { tile: { type: 'low-ceiling' } }],
-  ['c', { tile: { type: 'plain' }, hasCube: true }],
+  ['c', { tile: { type: 'plain' }, hasLooseCube: true }],
   ['W', { tile: { type: 'plain', elevation: 1 } }],
   ...Array.from({ length: 9 }, (_, i) => [`${i + 1}`, { tile: { type: 'plain', elevation: -(i + 1) } }] as const),
+]);
+
+/** The letters that stand for a switch group, which are those with no other meaning in either case. */
+const GROUP_LETTERS = [...'abcdefghijklmnopqrstuvwxyz'].filter(
+  (letter) => !UNGROUPED_MEANINGS.has(letter) && !UNGROUPED_MEANINGS.has(letter.toUpperCase()),
+);
+
+/** The characters that mean the same in every text map. */
+const MEANINGS: ReadonlyMap<string, Meaning> = new Map<string, Meaning>([
+  ...UNGROUPED_MEANINGS,
   ...GROUP_LETTERS.map((group) => [group, { tile: { type: 'switch', group } }] as const),
   ...GROUP_LETTERS.map((group) => [group.toUpperCase(), { tile: { type: 'gate', group } }] as const),
 ]);
@@ -136,14 +142,14 @@ function readSymbols(value: string | number | undefined, errors: string[]): Map<
   if (value === undefined) return symbols;
   for (const item of `${value}`.split(',')) {
     const text = item.trim();
-    const [, character, type, group, cube] = /^(\S)\s+(switch|gate)\s+(\S+)(\s+with\s+cube)?$/u.exec(text) ?? [];
+    const [, character, type, group, cube] = /^(\S)\s+(switch|gate)\s+(\S+)(\s+with\s+loose\s+cube)?$/u.exec(text) ?? [];
     if (!character || !group || (type === 'gate' && cube))
       errors.push(
-        `symbols: ${JSON.stringify(text)} must be a character and its meaning, such as "! switch s", "? gate s" or "+ switch a with cube"`,
+        `symbols: ${JSON.stringify(text)} must be a character and its meaning, such as "! switch s", "? gate s" or "+ switch a with loose cube"`,
       );
     else if (MEANINGS.has(character) || symbols.has(character))
       errors.push(`symbols: ${JSON.stringify(character)} already has a meaning`);
-    else symbols.set(character, { tile: { type: type as 'switch' | 'gate', group }, hasCube: cube !== undefined });
+    else symbols.set(character, { tile: { type: type as 'switch' | 'gate', group }, hasLooseCube: cube !== undefined });
   }
   return symbols;
 }
@@ -168,10 +174,10 @@ function readMap(
       const meaning = meanings.get(character);
       if (!meaning) errors.push(`${place}: ${JSON.stringify(character)} is not a known map character`);
       if (!meaning?.tile) return;
-      const { tile, hasCube } = meaning;
+      const { tile, hasLooseCube } = meaning;
       tiles.push(tile.type === 'goal' ? { x, y, ...tile, length: goalLength } : { x, y, ...tile });
       tilePlaces.push(place);
-      if (hasCube) looseCubes.push({ x, y });
+      if (hasLooseCube) looseCubes.push({ x, y });
     });
   });
   return { tiles, looseCubes, tilePlaces };

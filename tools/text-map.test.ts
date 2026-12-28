@@ -105,7 +105,7 @@ test('a lowercase letter is a switch, and its capital is a gate of the same grou
 });
 
 test('symbols give characters for groups that have no letters, and for a loose cube on a switch', () => {
-  const symbols = 'symbols: ! switch s, ? gate s,  +  switch  a  with cube, 🧱 switch west';
+  const symbols = 'symbols: ! switch s, ? gate s,  +  switch  a  with  loose cube, 🧱 switch west';
   expect(JSON.parse(convert(`${HEADER}\n${symbols}\n\nS!?G\na+🧱`))).toMatchObject({
     floors: [
       {
@@ -182,9 +182,9 @@ test.each([
     `line 7, column 2: "${letter}" is not a known map character`, // Its other case has another meaning.
   ]),
   ['a gate without a switch', `${HEADER}\n\nSb#\n.AG`, 'line 8, column 2: is a gate in group "a", which has no switch'],
-  ['a symbol with an unknown meaning', `${HEADER}\nsymbols: ! lever a\n\nS#G`, 'symbols: "! lever a" must be a character and its meaning, such as "! switch s", "? gate s" or "+ switch a with cube"'],
-  ['a gate with a loose cube', `${HEADER}\nsymbols: ! gate a with cube\n\nS#G`, 'symbols: "! gate a with cube" must be a character and its meaning, such as "! switch s", "? gate s" or "+ switch a with cube"'],
-  ['empty symbols', `${HEADER}\nsymbols:\n\nS#G`, 'symbols: "" must be a character and its meaning, such as "! switch s", "? gate s" or "+ switch a with cube"'],
+  ['a symbol with an unknown meaning', `${HEADER}\nsymbols: ! lever a\n\nS#G`, 'symbols: "! lever a" must be a character and its meaning, such as "! switch s", "? gate s" or "+ switch a with loose cube"'],
+  ['a gate with a loose cube', `${HEADER}\nsymbols: ! gate a with loose cube\n\nS#G`, 'symbols: "! gate a with loose cube" must be a character and its meaning, such as "! switch s", "? gate s" or "+ switch a with loose cube"'],
+  ['empty symbols', `${HEADER}\nsymbols:\n\nS#G`, 'symbols: "" must be a character and its meaning, such as "! switch s", "? gate s" or "+ switch a with loose cube"'],
   ['a symbol that is a map character', `${HEADER}\nsymbols: W gate w\n\nS#G`, 'symbols: "W" already has a meaning'],
   ['a repeated symbol', `${HEADER}\nsymbols: ! switch s, ! gate s\n\nS#G`, 'symbols: "!" already has a meaning'],
   ['an unknown property', `${HEADER}\nauthor: me\n\nS#G`, 'line 6: "author" is not a known property'],

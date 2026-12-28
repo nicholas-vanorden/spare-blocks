@@ -153,7 +153,6 @@ function readTiles(reader: Reader, value: unknown, path: string): Omit<Floor, 'b
   const errorsBefore = reader.errors.length;
   const tiles = new Map<string, Tile>();
   const switchGroups = new Map<string, Position[]>();
-  const gates: { path: string; group: string }[] = [];
   const pathByPlace = new Map<string, string>();
   let start: Position | undefined;
   let starts = 0;
@@ -177,19 +176,27 @@ function readTiles(reader: Reader, value: unknown, path: string): Omit<Floor, 'b
       if (group) group.push({ x, y });
       else switchGroups.set(tile.group, [{ x, y }]);
     }
-    if (tile.type === 'gate') gates.push({ path: tilePath, group: tile.group });
     width = Math.max(width, tile.x + 1);
     height = Math.max(height, tile.y + 1);
   });
 
   // A tile with an error could be the missing switch.
-  if (reader.errors.length === errorsBefore)
-    for (const { path: gatePath, group } of gates)
-      if (!switchGroups.has(group))
-        reader.fail(gatePath, `is a gate in group ${JSON.stringify(group)}, which has no switch`);
+  if (reader.errors.length === errorsBefore) checkGates(reader, tiles, switchGroups, pathByPlace);
   if (starts !== 1) reader.fail(path, `must contain exactly one start tile, but has ${starts}`);
   if (goals !== 1) reader.fail(path, `must contain exactly one goal tile, but has ${goals}`);
   return start && { width, height, start, tiles, switchGroups };
+}
+
+/** Checks that every gate can be opened, which needs a switch in its group. */
+function checkGates(
+  reader: Reader,
+  tiles: ReadonlyMap<string, Tile>,
+  switchGroups: Level['switchGroups'],
+  pathByPlace: ReadonlyMap<string, string>,
+): void {
+  for (const tile of tiles.values())
+    if (tile.type === 'gate' && !switchGroups.has(tile.group))
+      reader.fail(pathByPlace.get(placeName(tile))!, `is a gate in group ${JSON.stringify(tile.group)}, which has no switch`);
 }
 
 const placeName = ({ x, y }: Position): string => `x ${x}, y ${y}`;

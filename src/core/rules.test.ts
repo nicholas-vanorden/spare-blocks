@@ -655,7 +655,7 @@ test.each<[string, Parameters<typeof board>[0]]>([
   }
 });
 
-test('a block that is lost or sunk does not hold switches down', () => {
+test('a block that is lost does not hold switches down', () => {
   const lost = board({ blocks: 2, empty: [{ x: 6, y: 4 }], switchGroups: { a: [{ x: 5, y: 4 }] } });
   expect(play(lost, 'R').state.openGroups).toEqual([]);
 });

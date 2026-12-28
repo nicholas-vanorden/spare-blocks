@@ -75,7 +75,7 @@ S#######
 The letters `c`, `g`, `s`, `t` and `w` can't be used for groups, because one of their cases has another meaning. To write such a group, or one with a longer name, choose characters for it in `symbols`. A character that already has a meaning can't be used, nor can a comma. A symbol is also how to put a loose cube on a switch:
 
 ```
-symbols: ! switch s, ? gate s, + switch a with cube
+symbols: ! switch s, ? gate s, + switch a with loose cube
 ```
 
 Each character is one position. Rows can be different lengths: anything past the end of a row is empty space, and so is a blank row inside the map. Blank rows above and below the map are ignored, and so are spaces at the end of a row. Spaces anywhere else are mistakes.

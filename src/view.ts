@@ -1,7 +1,7 @@
 // Draws a game state and animates moves. The rules decide every outcome; this only shows it.
 import * as THREE from 'three';
 import { positionKey, tileAt, type Blade, type Level, type Position, type Tile } from './core/level';
-import { positionsUnder, type Block, type Direction, type GameEvent, type Move, type MoveResult, type State } from './core/rules';
+import { coveredPositions, positionsUnder, type Block, type Direction, type GameEvent, type Move, type MoveResult, type State } from './core/rules';
 
 const COLOR = {
   tile: 0xfff3d6,
@@ -307,11 +307,12 @@ export class View {
     this.#renderer.render(this.#scene, this.#camera);
   }
 
-  #build({ block, status, elevations, looseCubes, openGroups }: State): void {
+  #build(state: State): void {
+    const { block, status, elevations, looseCubes, openGroups } = state;
     this.#board.clear();
     this.#moving.clear();
     this.#moving.position.y = status === 'won' && block ? -block.length : 0; // A winning block fills the goal.
-    const covered = new Set([...looseCubes, ...(block ? positionsUnder(block) : [])].map(({ x, y }) => positionKey(x, y)));
+    const covered = new Set(coveredPositions(state).map(({ x, y }) => positionKey(x, y)));
     for (const tile of this.#level.tiles.values()) {
       if (tile.type === 'switch')
         this.#addSwitch(tile, covered.has(positionKey(tile.x, tile.y)) || openGroups.includes(tile.group));
