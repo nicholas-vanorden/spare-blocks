@@ -1,0 +1,38 @@
+{
+  "formatVersion": 1,
+  "id": "deep-end",
+  "name": "Deep end",
+  "tip": "This pit is two cubes deep. A block that goes in standing up fills it to the top.",
+  "blocks": 2,
+  "floors": [
+    {
+      "tiles": [
+        { "x": 0, "y": 0, "type": "plain" },
+        { "x": 1, "y": 0, "type": "plain" },
+        { "x": 2, "y": 0, "type": "plain" },
+        { "x": 3, "y": 0, "type": "plain" },
+        { "x": 4, "y": 0, "type": "plain", "elevation": -2 },
+        { "x": 5, "y": 0, "type": "plain" },
+        { "x": 6, "y": 0, "type": "plain" },
+        { "x": 7, "y": 0, "type": "goal", "length": 2 },
+        { "x": 0, "y": 1, "type": "plain" },
+        { "x": 1, "y": 1, "type": "plain" },
+        { "x": 2, "y": 1, "type": "plain" },
+        { "x": 4, "y": 1, "type": "plain" },
+        { "x": 5, "y": 1, "type": "plain" },
+        { "x": 0, "y": 2, "type": "start" },
+        { "x": 1, "y": 2, "type": "plain" },
+        { "x": 2, "y": 2, "type": "plain" },
+        { "x": 3, "y": 2, "type": "plain" },
+        { "x": 4, "y": 2, "type": "plain" },
+        { "x": 5, "y": 2, "type": "plain" },
+        { "x": 0, "y": 3, "type": "plain" },
+        { "x": 1, "y": 3, "type": "plain" },
+        { "x": 2, "y": 3, "type": "plain" },
+        { "x": 3, "y": 3, "type": "plain" },
+        { "x": 4, "y": 3, "type": "plain" },
+        { "x": 5, "y": 3, "type": "plain" }
+      ]
+    }
+  ]
+}
