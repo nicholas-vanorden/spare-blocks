@@ -2,37 +2,79 @@
   import { onMount, tick } from 'svelte';
   import type { Level } from './core/level';
   import { formatError } from './core/load-level';
-  import { fetchLevels, type LevelEntry } from './level-source';
+  import { combineLevels, fetchLevels, type LevelEntry } from './level-source';
   import LevelSelect from './LevelSelect.svelte';
   import PlayScreen from './PlayScreen.svelte';
   import { addSolved, readSolved } from './progress';
 
+  const CORE_LEVELS = `${import.meta.env.BASE_URL}levels/`;
+  /** The folder with the published levels, if there is one. */
+  const PUBLISHED_LEVELS = import.meta.env.VITE_PUBLISHED_LEVELS_URL?.trim();
+
   let playScreen: PlayScreen;
   let levelSelect = $state<LevelSelect>();
   let screen = $state<'play' | 'levels'>('play');
-  let entries = $state.raw<LevelEntry[]>([]);
+  let core = $state.raw<LevelEntry[]>([]);
+  let published = $state.raw<LevelEntry[]>([]);
+  const entries = $derived(combineLevels(core, published));
   /** The levels that can be played, in order. */
   const levels = $derived(entries.flatMap(({ result }) => (result.ok ? [result.level] : [])));
   /** The level on the play screen. */
   let currentLevel = $state.raw<Level>();
   let solved = $state.raw(readSolved());
-  let loadError = $state('');
+  let loading = $state(false);
+  /** Whether the last attempt to load the levels couldn't get an index. */
+  let indexFailed = $state(false);
+  /** Without the core levels there is no game. Anything less is only mentioned on the level select screen. */
+  const nothingLoaded = $derived(indexFailed && core.length === 0);
+  const someMissing = $derived(indexFailed || entries.some(({ result }) => !result.ok));
 
-  const nextLevel = $derived(currentLevel && levels[levels.indexOf(currentLevel) + 1]);
+  // Compared by ID, because trying again loads every level anew.
+  const nextLevel = $derived(currentLevel && levels[levels.findIndex(({ id }) => id === currentLevel?.id) + 1]);
 
-  onMount(async () => {
+  onMount(() => void load());
+
+  /** Loads the core levels and starts one, and then adds the published levels, which may be slow or unreachable. */
+  async function load(oncore?: () => void) {
+    loading = true;
     try {
-      entries = await fetchLevels(`${import.meta.env.BASE_URL}levels/`);
+      core = await fetchLevels(CORE_LEVELS);
+      openFirstUnsolved();
+      oncore?.();
+      if (PUBLISHED_LEVELS) published = await fetchLevels(PUBLISHED_LEVELS);
+      indexFailed = false; // Not until here, so that a retry button in use doesn't come and go.
     } catch (e) {
-      loadError = `The levels can’t be loaded: ${(e as Error).message}`;
-      return;
+      console.warn('A level index can’t be loaded:', e);
+      indexFailed = true;
     }
-    for (const { file, result } of entries)
+    loading = false;
+    for (const { file, result } of [...core, ...published])
       if (!result.ok) console.warn(`${file} is unavailable:\n${result.errors.map(formatError).join('\n')}`);
+    for (const entry of published)
+      if (!entries.includes(entry)) console.warn(`${entry.file} is left out, because an earlier level has the same id.`);
+    openFirstUnsolved();
+    if (!currentLevel && !nothingLoaded) screen = 'levels';
+  }
+
+  /** Starts the first unsolved level, unless there is none or the player has already gone somewhere. */
+  function openFirstUnsolved() {
     const firstUnsolved = levels.find(({ id }) => !solved.has(id));
-    if (firstUnsolved) start(firstUnsolved);
-    else screen = 'levels';
-  });
+    if (firstUnsolved && !currentLevel && screen === 'play') start(firstUnsolved);
+  }
+
+  async function retry() {
+    if (loading) return;
+    await load(restoreFocus);
+    await restoreFocus();
+  }
+
+  /** Moves the focus to the top of the screen if the button that had it is gone. */
+  async function restoreFocus() {
+    await tick();
+    if (document.activeElement !== document.body) return;
+    if (screen === 'levels') levelSelect?.focusHeading();
+    else void playScreen.focusName();
+  }
 
   function start(level: Level) {
     currentLevel = level;
@@ -67,14 +109,17 @@
   {/if}
 </header>
 
-{#if loadError}
-  <p role="alert">{loadError}</p>
+{#if nothingLoaded}
+  <div class="error">
+    <p role="alert">The levels can’t be loaded. Check your connection and try again.</p>
+    <button onclick={retry}>{loading ? 'Loading…' : 'Try again'}</button>
+  </div>
 {:else if screen === 'levels'}
-  <LevelSelect bind:this={levelSelect} {entries} {solved} {currentLevel} onchoose={choose} />
+  <LevelSelect bind:this={levelSelect} {entries} {solved} {currentLevel} {someMissing} {loading} onchoose={choose} onretry={retry} />
 {/if}
 <PlayScreen
   bind:this={playScreen}
-  active={screen === 'play' && !loadError}
+  active={screen === 'play' && !nothingLoaded}
   nextLabel={nextLevel ? 'Next level' : 'Play again'}
   onsolved={({ id }) => (solved = addSolved(solved, id))}
   onnext={() => choose(nextLevel ?? levels[0]!)}
@@ -95,9 +140,11 @@
     font-weight: 800;
     line-height: 1.05;
   }
-  p {
+  .error {
     margin: 10px 16px;
-    overflow-wrap: anywhere;
+  }
+  p {
+    margin: 0 0 10px;
   }
   @media (max-width: 480px) {
     header {

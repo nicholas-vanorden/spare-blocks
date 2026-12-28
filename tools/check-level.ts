@@ -56,6 +56,7 @@ async function checkFolder(folder: string, limit: number): Promise<void> {
   } catch (e) {
     return fail(`${indexPath}: ${(e as Error).message}`);
   }
+  if (files.length === 0) return fail(`${indexPath}: lists no levels`);
   const fileById = new Map<string, string>();
   for (const file of files) {
     const id = await checkFile(join(folder, file), limit);
