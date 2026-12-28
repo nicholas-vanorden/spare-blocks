@@ -22,7 +22,7 @@
     ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R',
     w: 'U', s: 'D', a: 'L', d: 'R', e: 'swap',
   };
-  const HINTS: Record<Move, string> = {
+  const MOVE_HINTS: Record<Move, string> = {
     U: 'Roll up.',
     D: 'Roll down.',
     L: 'Roll left.',
@@ -117,6 +117,14 @@
     stopSearch = undefined;
   }
 
+  /** Searches in the background for a hint in the last position of `history`, unless a search is in progress. */
+  function search(level: Level, history: readonly State[], onfound: (hint: Hint) => void) {
+    stopSearch ??= searchForHint({ level, history }, (found) => {
+      stopSearch = undefined;
+      onfound(found);
+    });
+  }
+
   async function play(chosen: Move) {
     if (animating) {
       if (queue.length < MAX_QUEUED) queue.push(chosen);
@@ -164,16 +172,12 @@
   function hint() {
     if (!level || !current || animating || current.status === 'won') return;
     message = SEARCHING;
-    stopSearch ??= searchForHint({ level, history }, (found) => {
-      stopSearch = undefined;
-      message = describeHint(found);
-    });
+    search(level, history, (found) => (message = describeHint(found)));
   }
 
   function findFewestMoves(level: Level, first: State) {
     if (fewestMoves !== undefined) return;
-    stopSearch = searchForHint({ level, history: [first] }, (found) => {
-      stopSearch = undefined;
+    search(level, [first], (found) => {
       if (found.type === 'move') fewestMoves = found.movesLeft;
     });
   }
@@ -206,7 +210,7 @@
   function describeHint(hint: Hint): string {
     switch (hint.type) {
       case 'move':
-        return `${HINTS[hint.move]} ${hint.movesLeft === 1 ? 'That’s the last move.' : `${hint.movesLeft} moves to go.`}`;
+        return `${MOVE_HINTS[hint.move]} ${hint.movesLeft === 1 ? 'That’s the last move.' : `${hint.movesLeft} moves to go.`}`;
       case 'undo':
         return `You can’t win from here. Undo ${hint.exact ? '' : 'at least '}${hint.moves} ${hint.moves === 1 ? 'move' : 'moves'}.`;
       case 'unsolvable':

@@ -74,17 +74,18 @@ export function findHint(level: Level, history: readonly State[], limit: number)
   if (result.outcome === 'gave-up') return { type: 'unknown' };
 
   // Every state after one that is proven unwinnable is too, so a binary search finds the first one.
-  let first = history.length - 1;
+  let firstUnwinnable = history.length - 1; // The earliest state proven unwinnable so far.
   let checked = 0; // How many states from the start are known not to be proven unwinnable.
   let exact = false;
-  while (checked < first) {
-    const middle = Math.floor((checked + first) / 2);
+  while (checked < firstUnwinnable) {
+    const middle = Math.floor((checked + firstUnwinnable) / 2);
     const { outcome } = solve(level, limit, history[middle]);
-    if (outcome === 'unsolvable') first = middle;
+    if (outcome === 'unsolvable') firstUnwinnable = middle;
     else {
       checked = middle + 1;
       exact = outcome === 'solved';
     }
   }
-  return first === 0 ? { type: 'unsolvable' } : { type: 'undo', moves: history.length - first, exact };
+  if (firstUnwinnable === 0) return { type: 'unsolvable' };
+  return { type: 'undo', moves: history.length - firstUnwinnable, exact };
 }
