@@ -3,6 +3,11 @@ export interface Position {
   readonly y: number;
 }
 
+/** Sits on one side of a position, between it and the next. */
+export interface Blade extends Position {
+  readonly side: 'right' | 'bottom';
+}
+
 export type Tile =
   | (Position & { readonly type: 'plain'; readonly elevation: number })
   | (Position & { readonly type: 'start' })
@@ -22,10 +27,22 @@ export interface Level {
   readonly start: Position;
   /** Keyed by `positionKey`. A position with no tile is empty space. */
   readonly tiles: ReadonlyMap<string, Tile>;
+  readonly blades: readonly Blade[];
   /** Where loose cubes are at first, sorted by y and then x. */
   readonly looseCubes: readonly Position[];
 }
 
 export const positionKey = (x: number, y: number): string => `${x},${y}`;
+
+/** Sorts positions by y and then x. */
+export const comparePositions = (a: Position, b: Position): number => a.y - b.y || a.x - b.x;
+
+/** Whether there is a blade between two positions that are next to each other. */
+export function hasBladeBetween({ blades }: Level, a: Position, b: Position): boolean {
+  const side: Blade['side'] = a.y === b.y ? 'right' : 'bottom';
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return blades.some((blade) => blade.x === x && blade.y === y && blade.side === side);
+}
 
 export const tileAt = (level: Level, x: number, y: number): Tile | undefined => level.tiles.get(positionKey(x, y));

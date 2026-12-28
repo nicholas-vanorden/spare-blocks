@@ -83,6 +83,15 @@ test('a loose cube sits on a plain tile', () => {
   });
 });
 
+test('blades are a list of positions and sides', () => {
+  const json = convert(`${HEADER}\nblades: 1 0 bottom,  0 0  right\n\nS#G\n.c`);
+  expect(JSON.parse(json).floors[0]).toMatchObject({
+    blades: [{ x: 1, y: 0, side: 'bottom' }, { x: 0, y: 0, side: 'right' }],
+    looseCubes: [{ x: 1, y: 1 }],
+  });
+  expect(JSON.parse(json)).not.toHaveProperty('blades');
+});
+
 test('the starting length is optional', () => {
   const file = JSON.parse(convert(`${HEADER}\nstartLength: 3\n\nS#G`));
   expect(file.startLength).toBe(3);
@@ -130,6 +139,15 @@ test.each([
     'a blank line between properties',
     `${HEADER.replace('goalLength', '\ngoalLength')}\n\nS#G`,
     'line 6: "goalLength" must come before the first blank line, which ends the properties',
+  ],
+  ['a blade without a side', `${HEADER}\nblades: 1 0\n\nS#G`, 'blades: "1 0" must be a position and a side, such as "1 3 bottom" or "1 3 right"'],
+  ['a blade on an unknown side', `${HEADER}\nblades: 1 0 right, 1 0 left\n\nS#G`, 'blades: "1 0 left" must be a position and a side, such as "1 3 bottom" or "1 3 right"'],
+  ['empty blades', `${HEADER}\nblades:\n\nS#G`, 'blades: "" must be a position and a side, such as "1 3 bottom" or "1 3 right"'],
+  ['a blade away from every tile', `${HEADER}\nblades: 7 7 right\n\nS#G`, 'blades[0]: must be next to a tile, but has empty space on both sides'],
+  [
+    'a repeated blade',
+    `${HEADER}\nblades: 1 0 right, 1 0 right\n\nS#G`,
+    'blades[1]: is in the same position as blades[0] (right side of x 1, y 0)',
   ],
   ['a missing map', HEADER, 'the map is missing. It goes after the properties and a blank line'],
   ['a map without a start', `${HEADER}\n\n##G`, 'map: must contain exactly one start tile, but has 0'],

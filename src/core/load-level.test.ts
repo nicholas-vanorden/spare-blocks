@@ -93,6 +93,24 @@ test('loose cubes load sorted by y and then x', () => {
   expect(loadValid(file).looseCubes).toEqual([{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 0, y: 2 }]);
 });
 
+test('a level without blades has none', () => {
+  expect(loadValid(validFile()).blades).toEqual([]);
+});
+
+test('blades load on the right and bottom sides of a position', () => {
+  const file: Json = validFile();
+  const blades = [{ x: 0, y: 1, side: 'right' }, { x: 0, y: 1, side: 'bottom' }];
+  file.floors[0].blades = blades;
+  expect(loadValid(file).blades).toEqual(blades);
+});
+
+test('a blade can be on the outer side of a tile', () => {
+  const file: Json = validFile();
+  const blades = [{ x: 1, y: 0, side: 'bottom' }, { x: 3, y: 2, side: 'right' }, { x: 4, y: 2, side: 'right' }];
+  file.floors[0].blades = blades;
+  expect(loadValid(file).blades).toEqual(blades);
+});
+
 type Json = Record<string, any>;
 
 /** The errors for a valid file after `change` has broken it, as "path: message". */
@@ -195,6 +213,26 @@ test.each<[string, (file: Json, tiles: Json[]) => void, string]>([
       f.floors[0].looseCubes = [{ x: 1, y: 1 }];
     },
     'floors[0].tiles[1].type: "lava" is not a known tile type', // Not also reported as empty space.
+  ],
+  ['blades that are not a list', (f) => (f.floors[0].blades = {}), 'floors[0].blades: must be a list'],
+  ['a blade that is not an object', (f) => (f.floors[0].blades = [5]), 'floors[0].blades[0]: must be an object'],
+  ['a blade without x', (f) => (f.floors[0].blades = [{ y: 1, side: 'right' }]), 'floors[0].blades[0].x: is missing'],
+  ['a blade without a side', (f) => (f.floors[0].blades = [{ x: 1, y: 1 }]), 'floors[0].blades[0].side: is missing'],
+  ['a blade on an unknown side', (f) => (f.floors[0].blades = [{ x: 1, y: 1, side: 'left' }]), 'floors[0].blades[0].side: must be "right" or "bottom", but is "left"'],
+  ['an unknown blade property', (f) => (f.floors[0].blades = [{ x: 1, y: 1, side: 'right', color: 'red' }]), 'floors[0].blades[0].color: is not a known property of a blade'],
+  [
+    'two blades in one position',
+    (f) => (f.floors[0].blades = [{ x: 1, y: 1, side: 'right' }, { x: 1, y: 1, side: 'right' }]),
+    'floors[0].blades[1]: is in the same position as floors[0].blades[0] (right side of x 1, y 1)',
+  ],
+  ['a blade away from every tile', (f) => (f.floors[0].blades = [{ x: 9, y: 9, side: 'bottom' }]), 'floors[0].blades[0]: must be next to a tile, but has empty space on both sides'],
+  [
+    'a blade next to a tile that is itself wrong',
+    (f, t) => {
+      t[1]!.type = 'lava';
+      f.floors[0].blades = [{ x: 1, y: 1, side: 'bottom' }];
+    },
+    'floors[0].tiles[1].type: "lava" is not a known tile type',
   ],
   ['no start', (_, t) => t.shift(), 'floors[0].tiles: must contain exactly one start tile, but has 0'],
   ['two starts', (_, t) => t.push({ x: 0, y: 0, type: 'start' }), 'floors[0].tiles: must contain exactly one start tile, but has 2'],

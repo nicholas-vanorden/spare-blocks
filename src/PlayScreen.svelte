@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import type { Level } from './core/level';
-  import { initialState, move, refusalReason, type Direction, type GameEvent, type MoveResult, type State } from './core/rules';
+  import { initialState, move, refusalReason, type Direction, type GameEvent, type Move, type MoveResult, type RefusalReason, type State } from './core/rules';
   import { View } from './view';
 
   /** With more blocks than this, their number is shown instead of a picture of each. */
@@ -11,10 +11,13 @@
   /** The shortest swipe that rolls the block, in pixels. */
   const MIN_SWIPE = 24;
   const HELP = 'Arrow keys or swipe to roll.';
-  const NO_ROOM = 'There’s no room to tip under the low ceiling.';
-  const DIRECTIONS: Partial<Record<string, Direction>> = {
+  const REFUSALS: Partial<Record<RefusalReason, string>> = {
+    blade: 'You can’t roll through a blade.',
+    'low-ceiling': 'There’s no room to tip under the low ceiling.',
+  };
+  const MOVE_KEYS: Partial<Record<string, Move>> = {
     ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R',
-    w: 'U', s: 'D', a: 'L', d: 'R',
+    w: 'U', s: 'D', a: 'L', d: 'R', e: 'swap',
   };
 
   interface Props {
@@ -31,6 +34,7 @@
   let canvas: HTMLCanvasElement;
   let levelName = $state<HTMLElement>();
   let messageLine: HTMLElement;
+  let swapButton = $state<HTMLElement | null>(null);
   let view: View | undefined;
   let level = $state.raw<Level>();
   /** The state at the start and after every move, including one that is still being animated. */
@@ -39,7 +43,7 @@
   let moves = $state(0);
   let message = $state('Loading the board…');
   let animating = false;
-  let queue: Direction[] = [];
+  let queue: Move[] = [];
   let swipeStart: { x: number; y: number } | undefined;
 
   const current = $derived(history[moves]);
@@ -47,7 +51,15 @@
   const ending = $derived.by(() => {
     if (current?.status === 'won') return { text: `Solved in ${moves}.`, label: nextLabel, action: onnext };
     if (current?.status === 'out-of-blocks') return { text: 'Out of blocks.', label: 'Undo', action: undoEnding };
+    if (current?.status === 'start-blocked')
+      return { text: 'A loose cube is blocking the start.', label: 'Undo', action: undoEnding };
     return undefined;
+  });
+  const canSwap = $derived(!!current && current.swapPieces.length > 0);
+
+  // The Swap button is about to go, so its focus needs somewhere else to be.
+  $effect.pre(() => {
+    if (!canSwap && swapButton && swapButton === document.activeElement) messageLine.focus();
   });
 
   onMount(() => {
@@ -80,32 +92,33 @@
     queue = [];
   }
 
-  async function roll(direction: Direction) {
+  async function play(chosen: Move) {
     if (animating) {
-      if (queue.length < MAX_QUEUED) queue.push(direction);
+      if (queue.length < MAX_QUEUED) queue.push(chosen);
       return;
     }
     const before = history.at(-1);
     if (!level || !view || before?.status !== 'playing') return;
-    const result = move(level, before, direction);
+    const result = move(level, before, chosen);
     animating = true;
     if (result) {
       if (result.state.status === 'won') onsolved(level); // Before the animation, which the player can cut short.
       history = [...history, result.state];
-      await view.play(before, result, direction);
+      await view.play(before, result, chosen);
       moves = history.length - 1;
       message = describe(result);
-    } else {
-      await refuse(level, view, before, direction);
+    } else if (chosen !== 'swap') {
+      await refuse(level, view, before, chosen);
     }
     // Undoing or restarting stops the animation, and then nothing from here on runs.
     animating = false;
     const next = queue.shift();
-    if (next) void roll(next);
+    if (next) void play(next);
   }
 
   async function refuse(level: Level, view: View, state: State, direction: Direction) {
-    message = refusalReason(level, state, direction) === 'low-ceiling' ? NO_ROOM : HELP;
+    const reason = refusalReason(level, state, direction);
+    message = (reason && REFUSALS[reason]) ?? HELP;
     await view.nudge(state, direction);
   }
 
@@ -138,16 +151,17 @@
     if (has('lost')) return 'That one fell off the edge.';
     if (has('sunk')) return 'The pit swallowed it.';
     if (has('attached')) return `Stuck. Your block is now ${state.block?.length} long.`;
+    if (has('cut')) return 'Cut. Swap now if you want the other piece.';
     return HELP;
   }
 
   function onkeydown(e: KeyboardEvent) {
     if (!active || e.metaKey || e.ctrlKey || e.altKey) return;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    const direction = DIRECTIONS[key];
-    if (direction) {
+    const chosen = MOVE_KEYS[key];
+    if (chosen) {
       e.preventDefault();
-      if (!e.repeat || !animating) void roll(direction); // Holding a key down doesn't fill the queue.
+      if (!e.repeat || !animating) void play(chosen); // Holding a key down doesn't fill the queue.
     } else if (key === 'z' || key === 'Backspace') undo();
     else if (key === 'r') restart();
     // Enter on a button already presses it.
@@ -167,8 +181,8 @@
     const dy = e.clientY - swipeStart.y;
     swipeStart = undefined;
     if (Math.hypot(dx, dy) <= MIN_SWIPE) return;
-    if (Math.abs(dx) > Math.abs(dy)) void roll(dx > 0 ? 'R' : 'L');
-    else void roll(dy > 0 ? 'D' : 'U');
+    if (Math.abs(dx) > Math.abs(dy)) void play(dx > 0 ? 'R' : 'L');
+    else void play(dy > 0 ? 'D' : 'U');
   }
 </script>
 
@@ -222,6 +236,11 @@
 
   <footer>
     <p bind:this={messageLine} tabindex="-1" class="message" aria-live="polite">{message}</p>
+    {#if canSwap}
+      <button bind:this={swapButton} class="swap" onclick={() => play('swap')} aria-keyshortcuts="E">
+        Swap<kbd aria-hidden="true">E</kbd>
+      </button>
+    {/if}
     {#if level}
       <button onclick={undo} aria-keyshortcuts="Z">Undo<kbd aria-hidden="true">Z</kbd></button>
       <button onclick={restart} aria-keyshortcuts="R">Restart<kbd aria-hidden="true">R</kbd></button>
@@ -328,6 +347,11 @@
     outline: none;
     flex: 1 1 220px;
     min-height: 1.4em;
+  }
+  .swap {
+    background: var(--red);
+    color: #fff;
+    font-weight: 800;
   }
   kbd {
     margin-left: 4px;

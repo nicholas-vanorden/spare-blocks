@@ -1,7 +1,7 @@
 // Draws a game state and animates moves. The rules decide every outcome; this only shows it.
 import * as THREE from 'three';
-import { positionKey, tileAt, type Level, type Position, type Tile } from './core/level';
-import { positionsUnder, type Block, type Direction, type GameEvent, type MoveResult, type State } from './core/rules';
+import { positionKey, tileAt, type Blade, type Level, type Position, type Tile } from './core/level';
+import { positionsUnder, type Block, type Direction, type GameEvent, type Move, type MoveResult, type State } from './core/rules';
 
 const COLOR = {
   tile: 0xfff3d6,
@@ -17,6 +17,9 @@ const COLOR = {
   pitBottom: 0x64303f,
   deepPitBottom: 0x43203a,
   sunkBlock: 0xa81c40,
+  blade: 0xeaf2f7,
+  bladeGlow: 0x8fa3b0,
+  bladeBase: 0x2a1430,
 };
 
 const ROLL_MS = 170;
@@ -51,6 +54,12 @@ function cubeGeometry(): THREE.BufferGeometry {
   return new THREE.ExtrudeGeometry(square, { depth: 2 * r, ...bevel }).translate(0, 0, -r);
 }
 
+/** A long wedge with its edge up, lying along z from 0. */
+function bladeGeometry(): THREE.BufferGeometry {
+  const profile = new THREE.Shape([new THREE.Vector2(-0.07, 0), new THREE.Vector2(0.07, 0), new THREE.Vector2(0, 0.72)]);
+  return new THREE.ExtrudeGeometry(profile, { depth: 0.96, bevelEnabled: false });
+}
+
 const cssColor = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 
 /** The goal's lid, with one bar for each cube of the length it needs. */
@@ -74,15 +83,17 @@ function lidTexture(length: number): THREE.CanvasTexture {
 const sinkDistance = ({ elevations }: State, block: Block): number =>
   Math.min(...positionsUnder(block).map(({ x, y }) => -elevations[positionKey(x, y)]!));
 
-/** How far and for how long a block drops. */
-function drop({ type, block }: Extract<GameEvent, { block: Block }>, before: State): { distance: number; ms: number } {
+/** An event in which a block, or a piece cut off it, drops. */
+type Drop = Extract<GameEvent, { block: Block }>;
+
+function dropDistance({ type, block }: Drop, before: State): number {
   switch (type) {
     case 'lost':
-      return { distance: FALL_DISTANCE, ms: FALL_MS };
+      return FALL_DISTANCE;
     case 'won':
-      return { distance: block.length, ms: SINK_MS };
+      return block.length;
     case 'sunk':
-      return { distance: sinkDistance(before, block), ms: SINK_MS };
+      return sinkDistance(before, block);
   }
 }
 
@@ -96,6 +107,7 @@ export class View {
   readonly #moving = new THREE.Group();
   readonly #cube = cubeGeometry();
   readonly #box = new THREE.BoxGeometry(1, 1, 1);
+  readonly #blade = bladeGeometry();
   readonly #materials = {
     tile: material(COLOR.tile),
     tileAlternate: material(COLOR.tileAlternate),
@@ -116,6 +128,13 @@ export class View {
     pitBottom: material(COLOR.pitBottom),
     deepPitBottom: material(COLOR.deepPitBottom),
     sunkBlock: material(COLOR.sunkBlock, 0.42),
+    blade: new THREE.MeshStandardMaterial({
+      color: COLOR.blade,
+      roughness: 0.3,
+      emissive: COLOR.bladeGlow,
+      emissiveIntensity: 0.45,
+    }),
+    bladeBase: material(COLOR.bladeBase),
     lid: new THREE.MeshStandardMaterial({ roughness: 0.6 }),
   };
   readonly #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -197,27 +216,35 @@ export class View {
   }
 
   /**
-   * Animates a roll from `before`, ending with the resulting state on screen. If `show` stops the animation, the
+   * Animates a move from `before`, ending with the resulting state on screen. If `show` stops the animation, the
    * promise never resolves, so whatever awaits it doesn't run.
    */
-  async play(before: State, { state, events }: MoveResult, direction: Direction): Promise<void> {
-    if (before.block) await this.#roll(before.block, direction);
+  async play(before: State, { state, events }: MoveResult, move: Move): Promise<void> {
+    if (before.block && move !== 'swap') await this.#roll(before.block, move);
 
-    for (const event of events) {
-      if (event.type === 'spawned') {
-        this.#build(state);
-        await this.#tween(SPAWN_MS, (t) => (this.#moving.position.y = SPAWN_HEIGHT * (1 - t) ** 2));
-      } else if (event.type !== 'attached') {
-        this.#build({ ...state, block: event.block, elevations: before.elevations }); // The pits are still open.
-        const { distance, ms } = drop(event, before);
-        await this.#tween(ms, (t) => (this.#moving.position.y = -distance * t * t));
-      }
-    }
-    if (events.some((event) => event.type === 'attached')) {
+    const has = (type: GameEvent['type']) => events.some((event) => event.type === type);
+    const drops = events.filter((event) => 'block' in event);
+    if (drops.length > 0) await this.#drop(before, state, drops, has('spawned') || state.status !== 'playing');
+    if (has('spawned')) {
+      this.#build(state);
+      await this.#tween(SPAWN_MS, (t) => (this.#moving.position.y = SPAWN_HEIGHT * (1 - t) ** 2));
+    } else if (state.status === 'playing' && (has('attached') || has('cut') || has('swapped'))) {
       this.#build(state);
       await this.#tween(HOP_MS, (t) => (this.#moving.position.y = HOP_HEIGHT * Math.sin(t * Math.PI)));
     }
     this.show(state);
+  }
+
+  /** Drops blocks and pieces all at once. `blockGone` says that one of them was the block in play. */
+  async #drop(before: State, after: State, drops: readonly Drop[], blockGone: boolean): Promise<void> {
+    this.#build({ ...after, elevations: before.elevations }); // The pits are still open.
+    this.#moving.position.y = 0;
+    if (blockGone) this.#moving.clear();
+    const falling = drops.map((drop) => ({ mesh: this.#blockMesh(drop.block), distance: dropDistance(drop, before) }));
+    for (const { mesh } of falling) this.#moving.add(mesh);
+    await this.#tween(drops.some(({ type }) => type === 'lost') ? FALL_MS : SINK_MS, (t) => {
+      for (const { mesh, distance } of falling) mesh.position.y = -distance * t * t;
+    });
   }
 
   /** Animates a refused roll. Like `play`, it never resolves if `show` stops it. */
@@ -280,6 +307,7 @@ export class View {
       else if (tile.elevation > 0) this.#addRaised(tile);
       else this.#addPit(tile, -tile.elevation, elevations[positionKey(tile.x, tile.y)]!);
     }
+    for (const blade of this.#level.blades) this.#addBlade(blade);
     for (const { x, y } of looseCubes)
       this.#board.add(this.#cubeMesh(this.#materials.looseCube, [x + 0.5, 0.5, y + 0.5]));
     if (block) this.#moving.add(this.#blockMesh(block));
@@ -302,6 +330,20 @@ export class View {
     this.#addFlush({ x, y });
     const middle = CEILING_TOP - CEILING_THICKNESS / 2;
     this.#addBox(this.#materials.lowCeiling, [x + 0.5, middle, y + 0.5], [1, CEILING_THICKNESS, 1]).castShadow = false;
+  }
+
+  #addBlade({ x, y, side }: Blade): void {
+    const mesh = new THREE.Mesh(this.#blade, this.#materials.blade);
+    mesh.castShadow = true;
+    this.#board.add(mesh);
+    if (side === 'right') {
+      mesh.position.set(x + 1, 0, y + 0.02);
+      this.#addBox(this.#materials.bladeBase, [x + 1, 0.02, y + 0.5], [0.24, 0.05, 0.98]);
+    } else {
+      mesh.rotation.y = Math.PI / 2;
+      mesh.position.set(x + 0.02, 0, y + 1);
+      this.#addBox(this.#materials.bladeBase, [x + 0.5, 0.02, y + 1], [0.98, 0.05, 0.24]);
+    }
   }
 
   /** A pit of the given original depth, filled up to `elevation` by sunk blocks. Neighboring pits share one opening. */
