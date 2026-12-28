@@ -100,6 +100,8 @@ It says how few moves the level takes, or what is wrong and where. You can give 
 
 It gives up on a level after searching 5,000,000 positions. Use `--limit <positions>` to change that. A much higher limit can run out of memory.
 
+The game itself searches only 200,000 positions, so that a hint doesn't take too long. A level that needs more passes the check, but players may get no hints and won't see the fewest possible moves. To see whether a level needs more, run the check with `--limit 200000`.
+
 ## Publishing a level
 
 Published levels reach players without a new release of the game. They are in a folder at a second address, on any host that serves files. Leave the address out if you have none, and the game has just its core levels.

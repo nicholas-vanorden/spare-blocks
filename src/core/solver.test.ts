@@ -5,9 +5,10 @@ import sacrifice from '../../public/levels/sacrifice.json?raw';
 import sticky from '../../public/levels/sticky.json?raw';
 import theBlade from '../../public/levels/the-blade.json?raw';
 import twoAtOnce from '../../public/levels/two-at-once.json?raw';
+import type { Level } from './level.ts';
 import { loadLevel } from './load-level.ts';
-import { initialState, move } from './rules.ts';
-import { solve } from './solver.ts';
+import { initialState, move, type Move, type State } from './rules.ts';
+import { findHint, solve } from './solver.ts';
 
 const LIMIT = 200_000;
 
@@ -113,4 +114,50 @@ test('the solver gives up when there are more states than its limit', () => {
 test('a level is only proven unsolvable if every state fits within the limit', () => {
   expect(solve(corridor(3), 6)).toEqual({ outcome: 'unsolvable' });
   expect(solve(corridor(3), 5)).toEqual({ outcome: 'gave-up' });
+});
+
+/** The state at the start and after each move. */
+function play(level: Level, ...moves: Move[]): State[] {
+  const history = [initialState(level)];
+  for (const next of moves) history.push(move(level, history.at(-1)!, next)!.state);
+  return history;
+}
+
+test('the solver can start from any state', () => {
+  const level = corridor(2);
+  expect(solve(level, LIMIT, play(level, 'R').at(-1))).toEqual({ outcome: 'solved', path: ['R'] });
+});
+
+test('a hint gives the next move and the number of moves left', () => {
+  const level = corridor(2);
+  expect(findHint(level, play(level), LIMIT)).toEqual({ type: 'move', move: 'R', movesLeft: 2 });
+  expect(findHint(level, play(level, 'R'), LIMIT)).toEqual({ type: 'move', move: 'R', movesLeft: 1 });
+});
+
+// With one block, Sacrifice can't be solved. Rolling up from the start wastes the spare, and the rest changes nothing.
+test('if the level can no longer be won, a hint gives the fewest moves to undo', () => {
+  const level = load(sacrifice);
+  expect(findHint(level, play(level, 'D', 'U', 'U'), LIMIT)).toEqual({ type: 'undo', moves: 1, exact: true });
+  expect(findHint(level, play(level, 'D', 'U', 'U', 'D', 'U', 'D'), LIMIT)).toEqual({ type: 'undo', moves: 4, exact: true });
+});
+
+test('a hint works once the blocks have run out', () => {
+  const level = corridor(2);
+  expect(findHint(level, play(level, 'U', 'U'), LIMIT)).toEqual({ type: 'undo', moves: 1, exact: true });
+});
+
+test('a hint is unknown if the solver gives up', () => {
+  const level = load(firstRoll);
+  expect(findHint(level, play(level), 10)).toEqual({ type: 'unknown' });
+});
+
+// The goal can't be reached. Three states can be reached with one block left, and six with two.
+test('a hint only says how many moves to undo at least if the solver gives up on the earlier state', () => {
+  const level = corridor(3);
+  expect(findHint(level, play(level, 'U', 'R'), 4)).toEqual({ type: 'undo', moves: 2, exact: false });
+});
+
+test('a hint says so if the level can’t be solved even from the start', () => {
+  const level = corridor(3);
+  expect(findHint(level, play(level, 'R'), LIMIT)).toEqual({ type: 'unsolvable' });
 });

@@ -2,6 +2,8 @@
   import { onMount, tick } from 'svelte';
   import type { Level } from './core/level';
   import { initialState, move, refusalReason, type Direction, type GameEvent, type Move, type MoveResult, type RefusalReason, type State } from './core/rules';
+  import type { Hint } from './core/solver';
+  import { searchForHint } from './hint-search';
   import { View } from './view';
 
   /** With more blocks than this, their number is shown instead of a picture of each. */
@@ -11,6 +13,7 @@
   /** The shortest swipe that rolls the block, in pixels. */
   const MIN_SWIPE = 24;
   const HELP = 'Arrow keys or swipe to roll.';
+  const SEARCHING = 'Looking for a hint…';
   const REFUSALS: Partial<Record<RefusalReason, string>> = {
     blade: 'You can’t roll through a blade.',
     'low-ceiling': 'There’s no room to tip under the low ceiling.',
@@ -18,6 +21,13 @@
   const MOVE_KEYS: Partial<Record<string, Move>> = {
     ArrowUp: 'U', ArrowDown: 'D', ArrowLeft: 'L', ArrowRight: 'R',
     w: 'U', s: 'D', a: 'L', d: 'R', e: 'swap',
+  };
+  const HINTS: Record<Move, string> = {
+    U: 'Roll up.',
+    D: 'Roll down.',
+    L: 'Roll left.',
+    R: 'Roll right.',
+    swap: 'Swap to the other piece.',
   };
 
   interface Props {
@@ -44,12 +54,16 @@
   let message = $state('Loading the board…');
   let animating = false;
   let queue: Move[] = [];
+  /** The fewest moves that solve the level, once known. */
+  let fewestMoves = $state<number>();
+  /** Stops the search for a hint or the fewest moves, if there is one. */
+  let stopSearch: (() => void) | undefined;
   let swipeStart: { x: number; y: number } | undefined;
 
   const current = $derived(history[moves]);
   /** What to show once the level has ended, and what its button does. */
   const ending = $derived.by(() => {
-    if (current?.status === 'won') return { text: `Solved in ${moves}.`, label: nextLabel, action: onnext };
+    if (current?.status === 'won') return { text: describeWin(moves, fewestMoves), label: nextLabel, action: onnext };
     if (current?.status === 'out-of-blocks') return { text: 'Out of blocks.', label: 'Undo', action: undoEnding };
     if (current?.status === 'start-blocked')
       return { text: 'A loose cube is blocking the start.', label: 'Undo', action: undoEnding };
@@ -65,12 +79,15 @@
   onMount(() => {
     const resized = new ResizeObserver(() => view?.fit());
     resized.observe(canvas);
-    return () => resized.disconnect();
+    return () => {
+      resized.disconnect();
+      cancelSearch();
+    };
   });
 
   /** Shows a level from its beginning. */
   export function start(next: Level) {
-    stopAnimating();
+    leavePosition();
     const first = initialState(next);
     if (view) view.load(next);
     else
@@ -80,6 +97,7 @@
         message = 'This browser can’t show 3D graphics, so the game can’t start.';
         return;
       }
+    if (next !== level) fewestMoves = undefined;
     level = next;
     history = [first];
     moves = 0;
@@ -87,9 +105,16 @@
     view.show(first);
   }
 
-  function stopAnimating() {
+  /** Ends everything that is only about the position the player is leaving. */
+  function leavePosition() {
     animating = false;
     queue = [];
+    cancelSearch();
+  }
+
+  function cancelSearch() {
+    stopSearch?.();
+    stopSearch = undefined;
   }
 
   async function play(chosen: Move) {
@@ -102,7 +127,12 @@
     const result = move(level, before, chosen);
     animating = true;
     if (result) {
-      if (result.state.status === 'won') onsolved(level); // Before the animation, which the player can cut short.
+      cancelSearch();
+      if (result.state.status === 'won') {
+        // Before the animation, which the player can cut short.
+        onsolved(level);
+        findFewestMoves(level, history[0]!);
+      }
       history = [...history, result.state];
       await view.play(before, result, chosen);
       moves = history.length - 1;
@@ -124,11 +154,28 @@
 
   function undo() {
     if (history.length < 2) return;
-    stopAnimating();
+    leavePosition();
     history = history.slice(0, -1);
     moves = history.length - 1;
     message = HELP;
     view?.show(history[moves]!);
+  }
+
+  function hint() {
+    if (!level || !current || animating || current.status === 'won') return;
+    message = SEARCHING;
+    stopSearch ??= searchForHint({ level, history }, (found) => {
+      stopSearch = undefined;
+      message = describeHint(found);
+    });
+  }
+
+  function findFewestMoves(level: Level, first: State) {
+    if (fewestMoves !== undefined) return;
+    stopSearch = searchForHint({ level, history: [first] }, (found) => {
+      stopSearch = undefined;
+      if (found.type === 'move') fewestMoves = found.movesLeft;
+    });
   }
 
   function restart() {
@@ -156,6 +203,25 @@
     return HELP;
   }
 
+  function describeHint(hint: Hint): string {
+    switch (hint.type) {
+      case 'move':
+        return `${HINTS[hint.move]} ${hint.movesLeft === 1 ? 'That’s the last move.' : `${hint.movesLeft} moves to go.`}`;
+      case 'undo':
+        return `You can’t win from here. Undo ${hint.exact ? '' : 'at least '}${hint.moves} ${hint.moves === 1 ? 'move' : 'moves'}.`;
+      case 'unsolvable':
+        return 'This level can’t be solved.';
+      case 'unknown':
+        return 'No hint is available here.';
+    }
+  }
+
+  /** Leaves out the comparison if the fewest possible moves aren't known. */
+  function describeWin(moves: number, fewest: number | undefined): string {
+    if (fewest === undefined) return `Solved in ${moves}.`;
+    return moves <= fewest ? `Solved in ${moves}, the fewest possible.` : `Solved in ${moves}. It can be done in ${fewest}.`;
+  }
+
   function onkeydown(e: KeyboardEvent) {
     if (!active || e.metaKey || e.ctrlKey || e.altKey) return;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -165,6 +231,7 @@
       if (!e.repeat || !animating) void play(chosen); // Holding a key down doesn't fill the queue.
     } else if (key === 'z' || key === 'Backspace') undo();
     else if (key === 'r') restart();
+    else if (key === 'h') hint();
     // Enter on a button already presses it.
     else if (key === 'Enter' && !(e.target instanceof HTMLButtonElement)) ending?.action();
   }
@@ -243,6 +310,7 @@
       </button>
     {/if}
     {#if level}
+      <button onclick={hint} aria-keyshortcuts="H">Hint<kbd aria-hidden="true">H</kbd></button>
       <button onclick={undo} aria-keyshortcuts="Z">Undo<kbd aria-hidden="true">Z</kbd></button>
       <button onclick={restart} aria-keyshortcuts="R">Restart<kbd aria-hidden="true">R</kbd></button>
     {/if}
@@ -372,7 +440,7 @@
       flex-basis: 100%;
     }
     footer button {
-      flex: 1;
+      flex: 1 1 auto;
       padding: 0 8px;
     }
   }
