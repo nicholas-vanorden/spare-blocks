@@ -8,9 +8,15 @@
     solved: ReadonlySet<string>;
     /** The level on the play screen, if any. */
     currentLevel: Level | undefined;
+    /** Whether any levels couldn't be loaded. */
+    someMissing: boolean;
+    /** Whether levels are still loading. */
+    loading: boolean;
     onchoose: (level: Level) => void;
+    /** The player wants to load the missing levels again. */
+    onretry: () => void;
   }
-  const { entries, solved, currentLevel, onchoose }: Props = $props();
+  const { entries, solved, currentLevel, someMissing, loading, onchoose, onretry }: Props = $props();
 
   let heading: HTMLElement;
   export const focusHeading = () => heading.focus();
@@ -21,10 +27,10 @@
   <!-- Without the role, Safari stops treating a list with no bullets as a list. -->
   <!-- svelte-ignore a11y_no_redundant_roles -->
   <ol role="list">
-    {#each entries as { file, result }, i (file)}
+    {#each entries as { result }, i}
       <li>
         {#if result.ok}
-          <button onclick={() => onchoose(result.level)} aria-current={result.level === currentLevel ? 'true' : undefined}>
+          <button onclick={() => onchoose(result.level)} aria-current={result.level.id === currentLevel?.id ? 'true' : undefined}>
             <span class="number">{i + 1}</span>
             <span class="name">{result.level.name}</span>
             {#if solved.has(result.level.id)}<span class="solved"><span aria-hidden="true">✓</span> Solved</span>{/if}
@@ -38,6 +44,14 @@
       </li>
     {/each}
   </ol>
+  <div aria-live="polite">
+    {#if someMissing}
+      <div class="missing">
+        <p>Some levels can’t be loaded.</p>
+        <button onclick={onretry}>{loading ? 'Loading…' : 'Try again'}</button>
+      </div>
+    {/if}
+  </div>
 </main>
 
 <style>
@@ -55,7 +69,7 @@
     padding: 0;
     list-style: none;
   }
-  button,
+  li button,
   .unavailable {
     display: flex;
     gap: 12px;
@@ -73,6 +87,16 @@
   }
   .unavailable {
     border: 2px dashed var(--faint);
+  }
+  .missing {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    align-items: center;
+    margin-top: 16px;
+  }
+  p {
+    margin: 0;
   }
   .number {
     flex: none;

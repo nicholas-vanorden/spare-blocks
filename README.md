@@ -99,3 +99,35 @@ node tools/check-level.ts path/to/level.json
 It says how few moves the level takes, or what is wrong and where. You can give it several files, or a folder with an `index.json` to check every level listed there. It exits with an error unless every level is valid and proven solvable.
 
 It gives up on a level after searching 5,000,000 positions. Use `--limit <positions>` to change that. A much higher limit can run out of memory.
+
+## Publishing a level
+
+Published levels reach players without a new release of the game. They are in a folder at a second address, on any host that serves files. Leave the address out if you have none, and the game has just its core levels.
+
+### Setting up the address
+
+1. Choose a folder that a release of the game doesn't replace. If it's on the same host as the game, keep it outside the folder that `dist/` is copied to.
+2. Unless the game is at the same origin (the same scheme, host and port), set the host to send this header with every file in the folder. Browsers block the files without it:
+
+   ```
+   Access-Control-Allow-Origin: *
+   ```
+
+   The game's own origin, such as `https://game.example`, works in place of `*`. The files must not need a login. If the game is served over HTTPS, they must be too.
+3. Set `VITE_PUBLISHED_LEVELS_URL` to the folder's address, including `https://`, and build the game. Set it as an environment variable, or copy `.env.example` to `.env` and change it there. The address becomes part of the build, so changing it needs a new one.
+
+### Adding a level
+
+1. Keep a copy of the published folder on your computer. Add the level file to it, and list the file in its `index.json`, which has the same format as `public/levels/index.json`. Players see the published levels in this order, after the core levels.
+2. Check the whole folder, and don't publish until it passes:
+
+   ```
+   node tools/check-level.ts path/to/published-levels
+   ```
+
+3. Upload the level file, and then `index.json`, so that the index never lists a file that isn't there yet.
+4. Open the game's level select and check that the level is there.
+
+Players get the new level the next time they open or reload the game. If the host keeps its own cached copies, as a content delivery network does, they get it once those expire, so give the folder a short cache time or clear its cache after uploading. If a level doesn't show up, or shows as unavailable, the browser's console says why.
+
+The check doesn't compare the folder with the core levels, so give each level an `id` that no core level has. If both have the same one, players only see the core level. Never change the `id` of a published level, or players lose their solved mark.
