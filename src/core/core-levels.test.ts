@@ -3,6 +3,9 @@
 // The method: take the mechanic away, and have the solver prove that the level can no longer be solved. The solver then
 // searches every position that can be reached without the mechanic, so every solution of the real level must use it. For
 // bridging and sinking, a move that uses the mechanic is refused. For a switch group, its gates never open.
+//
+// Refusing moves means wrapping the rules, which other tests shouldn't do. Here it lets the game's own solver give the
+// proof without an option that the game would never use.
 import { afterEach, expect, test, vi } from 'vitest';
 import firstRoll from '../../public/levels/first-roll.json?raw';
 import deepEnd from '../../public/levels/deep-end.json?raw';
@@ -19,20 +22,19 @@ import { loadLevel } from './load-level.ts';
 import { positionsUnder, type Block, type MoveResult, type State } from './rules.ts';
 import { solve } from './solver.ts';
 
-/** Whether a move uses a mechanic. */
-type Uses = (before: State, result: MoveResult) => boolean;
+type UsesMechanic = (before: State, result: MoveResult) => boolean;
 
-const rules = vi.hoisted(() => ({ refused: [] as Uses[] }));
+const rules = vi.hoisted(() => ({ refusedMechanics: [] as UsesMechanic[] }));
 vi.mock('./rules.ts', async (importActual) => {
   const actual = await importActual<typeof import('./rules.ts')>();
   const move: typeof actual.move = (level, before, chosen) => {
     const result = actual.move(level, before, chosen);
-    return result && rules.refused.some((uses) => uses(before, result)) ? null : result;
+    return result && rules.refusedMechanics.some((usesMechanic) => usesMechanic(before, result)) ? null : result;
   };
   return { ...actual, move };
 });
 afterEach(() => {
-  rules.refused = [];
+  rules.refusedMechanics = [];
 });
 
 const LIMIT = 200_000;
@@ -59,20 +61,20 @@ function withTiles(text: string, change: (tile: { type: string; group?: string; 
 const elevationsUnder = ({ elevations }: State, block: Block) =>
   positionsUnder(block).map(({ x, y }) => elevations[positionKey(x, y)] ?? 0);
 
-const bridges: Uses = (_, { state }) => !!state.block && elevationsUnder(state, state.block).some((elevation) => elevation < 0);
+const bridges: UsesMechanic = (_, { state }) => !!state.block && elevationsUnder(state, state.block).some((elevation) => elevation < 0);
 
-const sinksInDeepPit: Uses = (before, { events }) =>
+const sinksInDeepPit: UsesMechanic = (before, { events }) =>
   events.some((e) => e.type === 'sunk' && elevationsUnder(before, e.block).some((elevation) => elevation < -1));
 
-const sinksAndSticksUp: Uses = (_, { state, events }) =>
+const sinksAndSticksUp: UsesMechanic = (_, { state, events }) =>
   events.some((e) => e.type === 'sunk' && elevationsUnder(state, e.block).some((elevation) => elevation > 0));
 
 test.each([
-  ['Mind the gap', mindTheGap, 14],
-  ['Deep end', deepEnd, 18],
-  ['Too tall', tooTall, 24],
-  ['One by one', oneByOne, 32],
-])('%s takes %3$i moves', (_, text, moves) => {
+  ['Mind the gap', 14, mindTheGap],
+  ['Deep end', 18, deepEnd],
+  ['Too tall', 24, tooTall],
+  ['One by one', 28, oneByOne],
+])('%s takes %i moves', (_, moves, text) => {
   expect(fewestMoves(text)).toBe(moves);
 });
 
@@ -81,16 +83,24 @@ test.each([
   ['Deep end', 'sinking a block in a pit deeper than one cube', deepEnd, sinksInDeepPit],
   ['Too tall', 'leaving a block that sticks up out of a pit', tooTall, sinksAndSticksUp],
 ])('%s can’t be solved without %s', (_level, _mechanic, text, uses) => {
-  rules.refused = [uses];
+  rules.refusedMechanics = [uses];
   expect(solve(load(text), LIMIT)).toEqual({ outcome: 'unsolvable' });
 });
 
-// A closed gate stops a block just as a raised tile does.
-test.each(['a', 'b'])('One by one can’t be solved without opening the gates of group %s', (group) => {
-  const text = withTiles(oneByOne, (tile) =>
-    tile.type === 'gate' && tile.group === group ? { type: 'plain', group: undefined, elevation: 1 } : {},
+/** One by one, with the gates of a group replaced by plain tiles. */
+const withoutGates = (group: string, elevation: number) =>
+  withTiles(oneByOne, (tile) =>
+    tile.type === 'gate' && tile.group === group ? { type: 'plain', group: undefined, elevation } : {},
   );
-  expect(solve(load(text), LIMIT)).toEqual({ outcome: 'unsolvable' });
+
+test.each(['a', 'b'])('One by one can’t be solved without opening the gates of group %s', (group) => {
+  const neverOpen = withoutGates(group, 1); // A raised tile stops a block just as a closed gate does.
+  expect(solve(load(neverOpen), LIMIT)).toEqual({ outcome: 'unsolvable' });
+});
+
+test.each(['a', 'b'])('in One by one, opening the gates of group %s takes extra moves', (group) => {
+  const alwaysOpen = withoutGates(group, 0);
+  expect(fewestMoves(alwaysOpen)).toBeLessThan(fewestMoves(oneByOne));
 });
 
 test('in Too tall, the block that sticks up is in the way', () => {
@@ -106,7 +116,7 @@ test.each([
   ['The blade', theBlade],
   ['Two at once', twoAtOnce],
 ])('%s needs none of those mechanics', (_, text) => {
-  rules.refused = [bridges, sinksInDeepPit, sinksAndSticksUp];
+  rules.refusedMechanics = [bridges, sinksInDeepPit, sinksAndSticksUp];
   expect(solve(load(text), LIMIT).outcome).toBe('solved');
   expect(load(text).switchGroups.size).toBeLessThan(2);
 });

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "id": "mind-the-gap",
   "name": "Mind the gap",
-  "tip": "A pit only swallows a block that is fully over it. Keep one end on solid ground and you can cross.",
+  "tip": "A pit only swallows a block that is fully over it. Keep one end out of it and you can cross.",
   "blocks": 1,
   "floors": [
     {
