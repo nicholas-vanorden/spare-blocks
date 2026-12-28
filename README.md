@@ -24,6 +24,10 @@ A plain tile can have an `elevation`, a whole number from -20 to 20. Below 0 is 
 
 A floor can have `blades`. Each is on the `right` or `bottom` side of a position, such as `{ "x": 1, "y": 3, "side": "bottom" }`, and must be next to a tile. For the left or top side, use the position before it.
 
+A `switch` tile and a `gate` tile each have a `group`, which can be any text, such as `{ "x": 6, "y": 2, "type": "gate", "group": "a" }`. A closed gate can't be rolled on. Once the block and loose cubes cover every switch in a group at the same time, all of its gates open for good. There can be any number of groups, and a gate needs at least one switch in its group.
+
+A floor can have `looseCubes`, such as `{ "x": 8, "y": 3 }`. Each must be on a switch or a plain tile with an elevation of 0.
+
 The build fails if a core level is invalid or can't be solved, or if the index lists a missing file or two levels with the same `id`.
 
 ## Drafting a level as a text map
@@ -53,6 +57,7 @@ S#######
 | `startLength` | Length each block starts with, from 1 to 20. Optional, 2 if left out. |
 | `goalLength` | Length the goal needs, from 1 to 20 |
 | `blades` | Blades, separated by commas, such as `1 3 bottom, 4 2 right`. Optional. Each is an `x`, a `y` and a side, `right` or `bottom`. Columns (`x`) and rows (`y`) of the map are counted from 0. |
+| `symbols` | More map characters, separated by commas, such as `! switch s, ? gate s`. Optional. See below. |
 
 | Character | Meaning |
 |---|---|
@@ -64,6 +69,14 @@ S#######
 | `1` to `9` | Pit of that depth |
 | `W` | Raised tile |
 | `c` | Plain tile with a loose cube on it |
+| `a`, `b`, `d` and so on | Switch, in the group of that letter |
+| `A`, `B`, `D` and so on | Gate of the same group as the lowercase letter |
+
+The letters `c`, `g`, `s`, `t` and `w` can't be used for groups, because one of their cases has another meaning. To write such a group, or one with a longer name, choose characters for it in `symbols`. A character that already has a meaning can't be used, nor can a comma. A symbol is also how to put a loose cube on a switch:
+
+```
+symbols: ! switch s, ? gate s, + switch a with loose cube
+```
 
 Each character is one position. Rows can be different lengths: anything past the end of a row is empty space, and so is a blank row inside the map. Blank rows above and below the map are ignored, and so are spaces at the end of a row. Spaces anywhere else are mistakes.
 

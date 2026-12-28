@@ -25,6 +25,8 @@ const TILE_PROPERTIES: Readonly<Record<Tile['type'], readonly string[]>> = {
   start: [],
   'low-ceiling': [],
   goal: ['length'],
+  switch: ['group'],
+  gate: ['group'],
 };
 
 type JsonObject = Readonly<Record<string, unknown>>;
@@ -124,7 +126,7 @@ function readLevel(reader: Reader, value: unknown): Level | undefined {
   return { id, name, tip, blocks, startLength, ...floor };
 }
 
-type Floor = Pick<Level, 'width' | 'height' | 'start' | 'tiles' | 'blades' | 'looseCubes'>;
+type Floor = Pick<Level, 'width' | 'height' | 'start' | 'tiles' | 'switchGroups' | 'blades' | 'looseCubes'>;
 
 function readFloors(reader: Reader, value: unknown): Floor | undefined {
   const floors = reader.list(value, 'floors');
@@ -148,7 +150,9 @@ function readTiles(reader: Reader, value: unknown, path: string): Omit<Floor, 'b
   const list = reader.list(value, path);
   if (!list) return;
 
+  const errorsBefore = reader.errors.length;
   const tiles = new Map<string, Tile>();
+  const switchGroups = new Map<string, Position[]>();
   const pathByPlace = new Map<string, string>();
   let start: Position | undefined;
   let starts = 0;
@@ -165,14 +169,34 @@ function readTiles(reader: Reader, value: unknown, path: string): Omit<Floor, 'b
     if (!tile) return;
     if (!claimPlace(reader, pathByPlace, placeName(tile), tilePath)) return;
     tiles.set(positionKey(tile.x, tile.y), tile);
-    if (tile.type === 'start') start = { x: tile.x, y: tile.y };
+    const { x, y } = tile;
+    if (tile.type === 'start') start = { x, y };
+    if (tile.type === 'switch') {
+      const group = switchGroups.get(tile.group);
+      if (group) group.push({ x, y });
+      else switchGroups.set(tile.group, [{ x, y }]);
+    }
     width = Math.max(width, tile.x + 1);
     height = Math.max(height, tile.y + 1);
   });
 
+  // A tile with an error could be the missing switch.
+  if (reader.errors.length === errorsBefore) checkGates(reader, tiles, switchGroups, pathByPlace);
   if (starts !== 1) reader.fail(path, `must contain exactly one start tile, but has ${starts}`);
   if (goals !== 1) reader.fail(path, `must contain exactly one goal tile, but has ${goals}`);
-  return start && { width, height, start, tiles };
+  return start && { width, height, start, tiles, switchGroups };
+}
+
+/** Checks that every gate can be opened, which needs a switch in its group. */
+function checkGates(
+  reader: Reader,
+  tiles: ReadonlyMap<string, Tile>,
+  switchGroups: Level['switchGroups'],
+  pathByPlace: ReadonlyMap<string, string>,
+): void {
+  for (const tile of tiles.values())
+    if (tile.type === 'gate' && !switchGroups.has(tile.group))
+      reader.fail(pathByPlace.get(placeName(tile))!, `is a gate in group ${JSON.stringify(tile.group)}, which has no switch`);
 }
 
 const placeName = ({ x, y }: Position): string => `x ${x}, y ${y}`;
@@ -222,6 +246,7 @@ function readBlades(
 /** Why a loose cube can't be on a tile, or undefined if it can. */
 function looseCubeProblem(tile: Tile | undefined): string | undefined {
   if (!tile) return 'is empty space';
+  if (tile.type === 'switch') return undefined;
   if (tile.type !== 'plain') return `is a ${tile.type} tile`;
   return tile.elevation === 0 ? undefined : `has an elevation of ${tile.elevation}`;
 }
@@ -249,7 +274,7 @@ function readLooseCubes(
     const place = placeName(position);
     if (!claimPlace(reader, pathByPlace, place, cubePath)) return;
     const problem = tiles && looseCubeProblem(tiles.get(positionKey(position.x, position.y)));
-    if (problem) reader.fail(cubePath, `must be on a plain tile with an elevation of 0, but ${place} ${problem}`);
+    if (problem) reader.fail(cubePath, `must be on a switch or a plain tile with an elevation of 0, but ${place} ${problem}`);
     cubes.push(position);
   });
   return cubes.sort(comparePositions);
@@ -268,6 +293,10 @@ function readTile(reader: Reader, value: unknown, path: string): Tile | undefine
   if (type === 'goal') {
     const length = reader.length(tile.length, `${path}.length`);
     return position && length !== undefined ? { ...position, type, length } : undefined;
+  }
+  if (type === 'switch' || type === 'gate') {
+    const group = reader.text(tile.group, `${path}.group`);
+    return position && group !== undefined ? { ...position, type, group } : undefined;
   }
   if (!position || elevation === undefined) return;
   return type === 'plain' ? { ...position, type, elevation } : { ...position, type };

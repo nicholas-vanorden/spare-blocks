@@ -92,6 +92,57 @@ test('blades are a list of positions and sides', () => {
   expect(JSON.parse(json)).not.toHaveProperty('blades');
 });
 
+test('a lowercase letter is a switch, and its capital is a gate of the same group', () => {
+  const { tiles } = JSON.parse(convert(`${HEADER}\n\nSaAG\n.zZ`)).floors[0];
+  expect(tiles).toEqual([
+    { x: 0, y: 0, type: 'start' },
+    { x: 1, y: 0, type: 'switch', group: 'a' },
+    { x: 2, y: 0, type: 'gate', group: 'a' },
+    { x: 3, y: 0, type: 'goal', length: 2 },
+    { x: 1, y: 1, type: 'switch', group: 'z' },
+    { x: 2, y: 1, type: 'gate', group: 'z' },
+  ]);
+});
+
+test('symbols give characters for groups that have no letters, and for a loose cube on a switch', () => {
+  const symbols = 'symbols: ! switch s, ? gate s,  +  switch  a  with  loose cube, 🧱 switch west';
+  expect(JSON.parse(convert(`${HEADER}\n${symbols}\n\nS!?G\na+🧱`))).toMatchObject({
+    floors: [
+      {
+        tiles: [
+          { type: 'start' },
+          { x: 1, y: 0, type: 'switch', group: 's' },
+          { x: 2, y: 0, type: 'gate', group: 's' },
+          { type: 'goal' },
+          { x: 0, y: 1, type: 'switch', group: 'a' },
+          { x: 1, y: 1, type: 'switch', group: 'a' },
+          { x: 2, y: 1, type: 'switch', group: 'west' },
+        ],
+        looseCubes: [{ x: 1, y: 1 }],
+      },
+    ],
+  });
+});
+
+test("the spec's map of Two at once gives the core level", () => {
+  const json = convert(`id: two-at-once
+name: Two at once
+tip: Both blue switches must be down together. The gate then stays open.
+blocks: 3
+goalLength: 2
+blades: 3 2 bottom
+
+#S###W..###
+.###.W11#G#
+#a#a#A11###
+#####W11#.#
+#####W..###
+`);
+  const coreLevel = loadLevel(readFileSync('public/levels/two-at-once.json', 'utf8'));
+  expect(coreLevel.ok).toBe(true);
+  expect(loadLevel(json)).toEqual(coreLevel);
+});
+
 test('the starting length is optional', () => {
   const file = JSON.parse(convert(`${HEADER}\nstartLength: 3\n\nS#G`));
   expect(file.startLength).toBe(3);
@@ -125,6 +176,17 @@ test.each([
   ['a pit without a depth', `${HEADER}\n\nS0G`, 'line 7, column 2: "0" is not a known map character'],
   ['a space inside a row', `${HEADER}\n\nS #G`, 'line 7, column 2: " " is not a known map character'],
   ['an emoji', `${HEADER}\n\nS🧱#\n#G`, 'line 7, column 2: "🧱" is not a known map character'],
+  ...[...'gstwC'].map((letter): [string, string, string] => [
+    `the letter ${letter}`,
+    `${HEADER}\n\nS${letter}G`,
+    `line 7, column 2: "${letter}" is not a known map character`, // Its other case has another meaning.
+  ]),
+  ['a gate without a switch', `${HEADER}\n\nSb#\n.AG`, 'line 8, column 2: is a gate in group "a", which has no switch'],
+  ['a symbol with an unknown meaning', `${HEADER}\nsymbols: ! lever a\n\nS#G`, 'symbols: "! lever a" must be a character and its meaning, such as "! switch s", "? gate s" or "+ switch a with loose cube"'],
+  ['a gate with a loose cube', `${HEADER}\nsymbols: ! gate a with loose cube\n\nS#G`, 'symbols: "! gate a with loose cube" must be a character and its meaning, such as "! switch s", "? gate s" or "+ switch a with loose cube"'],
+  ['empty symbols', `${HEADER}\nsymbols:\n\nS#G`, 'symbols: "" must be a character and its meaning, such as "! switch s", "? gate s" or "+ switch a with loose cube"'],
+  ['a symbol that is a map character', `${HEADER}\nsymbols: W gate w\n\nS#G`, 'symbols: "W" already has a meaning'],
+  ['a repeated symbol', `${HEADER}\nsymbols: ! switch s, ! gate s\n\nS#G`, 'symbols: "!" already has a meaning'],
   ['an unknown property', `${HEADER}\nauthor: me\n\nS#G`, 'line 6: "author" is not a known property'],
   ['a repeated property', `${HEADER}\nid: other\n\nS#G`, 'line 6: "id" is already set on line 1'],
   ['a line without a colon', `${HEADER}\nS#G\n\nS#G`, 'line 6: must be a property, such as "name: First roll"'],

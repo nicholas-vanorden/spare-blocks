@@ -32,6 +32,8 @@ export interface State {
   readonly elevations: Readonly<Record<string, number>>;
   /** Always sorted by y and then x, so that equal states look the same. */
   readonly looseCubes: readonly Position[];
+  /** The switch groups whose gates have opened. Always sorted, so that equal states look the same. */
+  readonly openGroups: readonly string[];
   /**
    * The pieces that the player can swap to, next one first. Empty except straight after a cut. Their cubes are also in
    * `looseCubes`.
@@ -54,10 +56,12 @@ export type GameEvent =
   | { readonly type: 'attached'; readonly position: Position }
   /** The next block appeared on the start. */
   | { readonly type: 'spawned' }
+  /** All the switches in a group were down together, so its gates opened for good. */
+  | { readonly type: 'opened'; readonly group: string }
   /** The player took another piece. */
   | { readonly type: 'swapped' };
 
-/** Why a roll is refused. An obstacle is a raised tile or a loose cube. */
+/** Why a roll is refused. An obstacle is a raised tile, a closed gate or a loose cube. */
 export type RefusalReason = 'blade' | 'obstacle' | 'low-ceiling';
 
 export interface MoveResult {
@@ -82,6 +86,7 @@ export const initialState = (level: Level): State => ({
   blocksLeft: level.blocks,
   elevations: pitElevations(level),
   looseCubes: level.looseCubes,
+  openGroups: [],
   swapPieces: [],
   status: 'playing',
 });
@@ -220,8 +225,9 @@ function hitsBlade(level: Level, block: Block, direction: Direction): boolean {
 function isSolid(level: Level, state: State, position: Position): boolean {
   const { x, y } = position;
   const tile = tileAt(level, x, y);
-  const isObstacle = tile?.type === 'plain' && (state.elevations[positionKey(x, y)] ?? tile.elevation) > 0;
-  return isObstacle || state.looseCubes.some(isAt(position));
+  if (tile?.type === 'gate' && !state.openGroups.includes(tile.group)) return true;
+  const isRaised = tile?.type === 'plain' && (state.elevations[positionKey(x, y)] ?? tile.elevation) > 0;
+  return isRaised || state.looseCubes.some(isAt(position));
 }
 
 /** Whether a roll involves standing under a low ceiling, where only a block of length 1 fits. */
@@ -250,6 +256,25 @@ function settle(level: Level, state: State, block: Block): MoveResult {
   return { state: next.state, events: [...removed.events, ...next.events] };
 }
 
+/** Every position under the block or a loose cube, where a switch is held down. */
+export const coveredPositions = ({ block, looseCubes }: State): Position[] => [
+  ...(block ? positionsUnder(block) : []),
+  ...looseCubes,
+];
+
+/** Opens every group whose switches are all covered, now that everything has come to rest. */
+function openCoveredGroups(level: Level, state: State): MoveResult {
+  const down = coveredPositions(state);
+  const opened = [...level.switchGroups]
+    .filter(([group, switches]) => !state.openGroups.includes(group) && switches.every((at) => down.some(isAt(at))))
+    .map(([group]) => group);
+  if (opened.length === 0) return { state, events: [] };
+  return {
+    state: { ...state, openGroups: [...state.openGroups, ...opened].sort() },
+    events: opened.map((group) => ({ type: 'opened', group })),
+  };
+}
+
 /** Takes the next piece, and leaves the block in play as loose cubes. Returns null if there is no piece to take. */
 function swap(level: Level, state: State, current: Block): MoveResult | null {
   const [taken, ...others] = state.swapPieces;
@@ -271,5 +296,7 @@ export function move(level: Level, state: State, chosen: Move): MoveResult | nul
   if (refusalReason(level, state, chosen)) return null;
   const landed = cut(level, state, rolled(state.block, chosen));
   const settled = settle(level, landed.state, landed.block);
-  return { state: settled.state, events: [...landed.events, ...settled.events] };
+  // Only a roll can open a group. A swap leaves the same positions covered.
+  const after = settled.state.status === 'won' ? { state: settled.state, events: [] } : openCoveredGroups(level, settled.state);
+  return { state: after.state, events: [...landed.events, ...settled.events, ...after.events] };
 }

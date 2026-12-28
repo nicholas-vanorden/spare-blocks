@@ -150,6 +150,7 @@
     const has = (type: GameEvent['type']) => events.some((e) => e.type === type);
     if (has('lost')) return 'That one fell off the edge.';
     if (has('sunk')) return 'The pit swallowed it.';
+    if (has('opened')) return 'The gate is open.';
     if (has('attached')) return `Stuck. Your block is now ${state.block?.length} long.`;
     if (has('cut')) return 'Cut. Swap now if you want the other piece.';
     return HELP;
