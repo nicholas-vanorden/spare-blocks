@@ -128,6 +128,6 @@ Published levels reach players without a new release of the game. They are in a 
 3. Upload the level file, and then `index.json`, so that the index never lists a file that isn't there yet.
 4. Open the game's level select and check that the level is there.
 
-Players get the new level the next time they open or reload the game. If a level doesn't show up, or shows as unavailable, the browser's console says why.
+Players get the new level the next time they open or reload the game. If the host keeps its own cached copies, as a content delivery network does, they get it once those expire, so give the folder a short cache time or clear its cache after uploading. If a level doesn't show up, or shows as unavailable, the browser's console says why.
 
 The check doesn't compare the folder with the core levels, so give each level an `id` that no core level has. If both have the same one, players only see the core level. Never change the `id` of a published level, or players lose their solved mark.

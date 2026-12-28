@@ -2,14 +2,14 @@
   import { onMount, tick } from 'svelte';
   import type { Level } from './core/level';
   import { formatError } from './core/load-level';
-  import { combineLevels, fetchLevels, type LevelEntry } from './level-source';
+  import { combineLevels, fetchLevels, keepLoaded, type LevelEntry } from './level-source';
   import LevelSelect from './LevelSelect.svelte';
   import PlayScreen from './PlayScreen.svelte';
   import { addSolved, readSolved } from './progress';
 
-  const CORE_LEVELS = `${import.meta.env.BASE_URL}levels/`;
+  const CORE_LEVELS_URL = `${import.meta.env.BASE_URL}levels/`;
   /** The folder with the published levels, if there is one. */
-  const PUBLISHED_LEVELS = import.meta.env.VITE_PUBLISHED_LEVELS_URL?.trim();
+  const PUBLISHED_LEVELS_URL = import.meta.env.VITE_PUBLISHED_LEVELS_URL?.trim();
 
   let playScreen: PlayScreen;
   let levelSelect = $state<LevelSelect>();
@@ -35,25 +35,30 @@
   onMount(() => void load());
 
   /** Loads the core levels and starts one, and then adds the published levels, which may be slow or unreachable. */
-  async function load(oncore?: () => void) {
+  async function load(onCoreLoaded?: () => void) {
     loading = true;
     try {
-      core = await fetchLevels(CORE_LEVELS);
+      core = keepLoaded(core, await fetchLevels(CORE_LEVELS_URL));
       openFirstUnsolved();
-      oncore?.();
-      if (PUBLISHED_LEVELS) published = await fetchLevels(PUBLISHED_LEVELS);
+      onCoreLoaded?.();
+      if (PUBLISHED_LEVELS_URL) published = keepLoaded(published, await fetchLevels(PUBLISHED_LEVELS_URL));
       indexFailed = false; // Not until here, so that a retry button in use doesn't come and go.
     } catch (e) {
       console.warn('A level index can’t be loaded:', e);
       indexFailed = true;
     }
     loading = false;
+    warnAboutMissing();
+    openFirstUnsolved();
+    if (!currentLevel && !nothingLoaded) screen = 'levels';
+  }
+
+  /** Tells level authors why a level isn't listed or is unavailable. */
+  function warnAboutMissing() {
     for (const { file, result } of [...core, ...published])
       if (!result.ok) console.warn(`${file} is unavailable:\n${result.errors.map(formatError).join('\n')}`);
     for (const entry of published)
       if (!entries.includes(entry)) console.warn(`${entry.file} is left out, because an earlier level has the same id.`);
-    openFirstUnsolved();
-    if (!currentLevel && !nothingLoaded) screen = 'levels';
   }
 
   /** Starts the first unsolved level, unless there is none or the player has already gone somewhere. */

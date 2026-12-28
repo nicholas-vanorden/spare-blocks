@@ -17,7 +17,17 @@ export interface LevelEntry {
 export async function fetchLevels(folder: string): Promise<LevelEntry[]> {
   const base = folder.endsWith('/') ? folder : `${folder}/`;
   const files = readLevelIndex(await fetchText(`${base}index.json`));
-  return Promise.all(files.map(async (file) => ({ file, result: await fetchLevel(base + file) })));
+  return Promise.all(files.map(async (file) => ({ file, result: await fetchLevel(base + encodePath(file)) })));
+}
+
+/** Lets a file name have characters that mean something else in an address, such as `#`. */
+const encodePath = (file: string): string => file.split('/').map(encodeURIComponent).join('/');
+
+/** Replaces entries with ones fetched again, except where a level that loaded earlier now can't be used. */
+export function keepLoaded(earlier: readonly LevelEntry[], latest: readonly LevelEntry[]): LevelEntry[] {
+  return latest.map((entry) =>
+    entry.result.ok ? entry : (earlier.find(({ file, result }) => result.ok && file === entry.file) ?? entry),
+  );
 }
 
 /** Lists the published levels after the core levels. If levels have the same ID, only the first is used. */
