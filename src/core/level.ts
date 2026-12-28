@@ -12,7 +12,9 @@ export type Tile =
   | (Position & { readonly type: 'plain'; readonly elevation: number })
   | (Position & { readonly type: 'start' })
   | (Position & { readonly type: 'low-ceiling' })
-  | (Position & { readonly type: 'goal'; readonly length: number });
+  | (Position & { readonly type: 'goal'; readonly length: number })
+  | (Position & { readonly type: 'switch'; readonly group: string })
+  | (Position & { readonly type: 'gate'; readonly group: string });
 
 export interface Level {
   readonly id: string;
@@ -27,6 +29,8 @@ export interface Level {
   readonly start: Position;
   /** Keyed by `positionKey`. A position with no tile is empty space. */
   readonly tiles: ReadonlyMap<string, Tile>;
+  /** The switches in each group. A group's gates open once all of them have been down together. */
+  readonly switchGroups: ReadonlyMap<string, readonly Position[]>;
   readonly blades: readonly Blade[];
   /** Where loose cubes are at first, sorted by y and then x. */
   readonly looseCubes: readonly Position[];

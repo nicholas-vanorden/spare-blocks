@@ -75,6 +75,32 @@ test('a low ceiling tile loads', () => {
   expect(tileAt(loadValid(file), 2, 1)).toEqual({ x: 2, y: 1, type: 'low-ceiling' });
 });
 
+test('switches and gates load with any number of groups', () => {
+  const file: Json = validFile();
+  file.floors[0].tiles.push(
+    { x: 2, y: 1, type: 'gate', group: 'b' },
+    { x: 3, y: 1, type: 'switch', group: 'west' },
+    { x: 0, y: 2, type: 'switch', group: 'b' },
+    { x: 1, y: 2, type: 'switch', group: 'west' },
+    { x: 2, y: 2, type: 'switch', group: '__proto__' },
+  );
+  const level = loadValid(file);
+  expect(tileAt(level, 2, 1)).toEqual({ x: 2, y: 1, type: 'gate', group: 'b' });
+  expect(tileAt(level, 3, 1)).toEqual({ x: 3, y: 1, type: 'switch', group: 'west' });
+  expect([...level.switchGroups]).toEqual([
+    ['west', [{ x: 3, y: 1 }, { x: 1, y: 2 }]],
+    ['b', [{ x: 0, y: 2 }]],
+    ['__proto__', [{ x: 2, y: 2 }]],
+  ]);
+});
+
+test('a loose cube can be on a switch', () => {
+  const file: Json = validFile();
+  file.floors[0].tiles.push({ x: 2, y: 1, type: 'switch', group: 'a' });
+  file.floors[0].looseCubes = [{ x: 2, y: 1 }];
+  expect(loadValid(file).looseCubes).toEqual([{ x: 2, y: 1 }]);
+});
+
 test('any tile can have an elevation of 0', () => {
   const file: Json = validFile();
   for (const tile of file.floors[0].tiles) tile.elevation = 0;
@@ -177,6 +203,29 @@ test.each<[string, (file: Json, tiles: Json[]) => void, string]>([
     (_, t) => t.push({ x: 2, y: 1, type: 'low-ceiling', height: 1 }),
     'floors[0].tiles[3].height: is not a known property of a low-ceiling tile',
   ],
+  ['a switch without a group', (_, t) => t.push({ x: 2, y: 1, type: 'switch' }), 'floors[0].tiles[3].group: is missing'],
+  ['a gate with an empty group', (_, t) => t.push({ x: 2, y: 1, type: 'gate', group: '' }), 'floors[0].tiles[3].group: must be text that is not empty'],
+  ['a group that is not text', (_, t) => t.push({ x: 2, y: 1, type: 'switch', group: 1 }), 'floors[0].tiles[3].group: must be text that is not empty'],
+  ['a group on a plain tile', (_, t) => (t[1]!.group = 'a'), 'floors[0].tiles[1].group: is not a known property of a plain tile'],
+  ['a raised switch', (_, t) => t.push({ x: 2, y: 1, type: 'switch', group: 'a', elevation: 1 }), 'floors[0].tiles[3].elevation: must be 0 on a switch tile'],
+  [
+    'a gate whose group has no switch',
+    (_, t) => t.push({ x: 2, y: 1, type: 'switch', group: 'a' }, { x: 3, y: 1, type: 'gate', group: 'b' }),
+    'floors[0].tiles[4]: is a gate in group "b", which has no switch',
+  ],
+  [
+    'a gate whose switch is itself wrong',
+    (_, t) => t.push({ x: 2, type: 'switch', group: 'a' }, { x: 3, y: 1, type: 'gate', group: 'a' }),
+    'floors[0].tiles[3].y: is missing', // Not also reported as a gate without a switch.
+  ],
+  [
+    'a loose cube on a gate',
+    (f, t) => {
+      t.push({ x: 2, y: 1, type: 'switch', group: 'a' }, { x: 3, y: 1, type: 'gate', group: 'a' });
+      f.floors[0].looseCubes = [{ x: 3, y: 1 }];
+    },
+    'floors[0].looseCubes[0]: must be on a switch or a plain tile with an elevation of 0, but x 3, y 1 is a gate tile',
+  ],
   ['a goal without a length', (_, t) => delete t[2]!.length, 'floors[0].tiles[2].length: is missing'],
   ['a goal length of 0', (_, t) => (t[2]!.length = 0), 'floors[0].tiles[2].length: must be a whole number from 1 to 20'],
   ['a goal length over 20', (_, t) => (t[2]!.length = 21), 'floors[0].tiles[2].length: must be a whole number from 1 to 20'],
@@ -190,17 +239,17 @@ test.each<[string, (file: Json, tiles: Json[]) => void, string]>([
   ['a loose cube without y', (f) => (f.floors[0].looseCubes = [{ x: 1 }]), 'floors[0].looseCubes[0].y: is missing'],
   ['a loose cube with a negative x', (f) => (f.floors[0].looseCubes = [{ x: -1, y: 1 }]), 'floors[0].looseCubes[0].x: must be a whole number of at least 0'],
   ['an unknown loose cube property', (f) => (f.floors[0].looseCubes = [{ x: 1, y: 1, color: 'pink' }]), 'floors[0].looseCubes[0].color: is not a known property of a loose cube'],
-  ['a loose cube on the start', (f) => (f.floors[0].looseCubes = [{ x: 0, y: 1 }]), 'floors[0].looseCubes[0]: must be on a plain tile with an elevation of 0, but x 0, y 1 is a start tile'],
-  ['a loose cube on the goal', (f) => (f.floors[0].looseCubes = [{ x: 4, y: 2 }]), 'floors[0].looseCubes[0]: must be on a plain tile with an elevation of 0, but x 4, y 2 is a goal tile'],
+  ['a loose cube on the start', (f) => (f.floors[0].looseCubes = [{ x: 0, y: 1 }]), 'floors[0].looseCubes[0]: must be on a switch or a plain tile with an elevation of 0, but x 0, y 1 is a start tile'],
+  ['a loose cube on the goal', (f) => (f.floors[0].looseCubes = [{ x: 4, y: 2 }]), 'floors[0].looseCubes[0]: must be on a switch or a plain tile with an elevation of 0, but x 4, y 2 is a goal tile'],
   [
     'a loose cube under a low ceiling',
     (f, t) => {
       t.push({ x: 2, y: 1, type: 'low-ceiling' });
       f.floors[0].looseCubes = [{ x: 2, y: 1 }];
     },
-    'floors[0].looseCubes[0]: must be on a plain tile with an elevation of 0, but x 2, y 1 is a low-ceiling tile',
+    'floors[0].looseCubes[0]: must be on a switch or a plain tile with an elevation of 0, but x 2, y 1 is a low-ceiling tile',
   ],
-  ['a loose cube on empty space', (f) => (f.floors[0].looseCubes = [{ x: 9, y: 9 }]), 'floors[0].looseCubes[0]: must be on a plain tile with an elevation of 0, but x 9, y 9 is empty space'],
+  ['a loose cube on empty space', (f) => (f.floors[0].looseCubes = [{ x: 9, y: 9 }]), 'floors[0].looseCubes[0]: must be on a switch or a plain tile with an elevation of 0, but x 9, y 9 is empty space'],
   [
     'two loose cubes in one position',
     (f) => (f.floors[0].looseCubes = [{ x: 1, y: 1 }, { x: 1, y: 1 }]),
@@ -259,6 +308,6 @@ test.each([
     file.floors[0].looseCubes = [{ x: 1, y: 1 }];
   });
   expect(errors).toEqual([
-    `floors[0].looseCubes[0]: must be on a plain tile with an elevation of 0, but x 1, y 1 has an elevation of ${elevation}`,
+    `floors[0].looseCubes[0]: must be on a switch or a plain tile with an elevation of 0, but x 1, y 1 has an elevation of ${elevation}`,
   ]);
 });

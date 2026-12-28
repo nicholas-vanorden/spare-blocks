@@ -7,24 +7,35 @@ export type ConvertResult =
   | { readonly ok: true; readonly json: string }
   | { readonly ok: false; readonly errors: readonly string[] };
 
-const LOOSE_CUBE = 'c';
-
 /** What a tile in a level file has besides its position. */
 interface TileProperties {
   readonly type: Tile['type'];
   readonly elevation?: number;
+  readonly group?: string;
 }
 
-/** What each map character stands for. Null is empty space. */
-const TILES: ReadonlyMap<string, TileProperties | null> = new Map<string, TileProperties | null>([
-  ['.', null],
-  ['#', { type: 'plain' }],
-  ['S', { type: 'start' }],
-  ['G', { type: 'goal' }],
-  ['T', { type: 'low-ceiling' }],
-  [LOOSE_CUBE, { type: 'plain' }],
-  ['W', { type: 'plain', elevation: 1 }],
-  ...Array.from({ length: 9 }, (_, i) => [`${i + 1}`, { type: 'plain', elevation: -(i + 1) }] as const),
+/** What a map character stands for. */
+interface Meaning {
+  /** Null is empty space. */
+  readonly tile: TileProperties | null;
+  readonly hasCube?: boolean;
+}
+
+/** The letters that stand for a group. The others are left out because one of their cases has another meaning. */
+const GROUP_LETTERS = [...'abdefhijklmnopqruvxyz'];
+
+/** The characters that mean the same in every text map. */
+const MEANINGS: ReadonlyMap<string, Meaning> = new Map<string, Meaning>([
+  ['.', { tile: null }],
+  ['#', { tile: { type: 'plain' } }],
+  ['S', { tile: { type: 'start' } }],
+  ['G', { tile: { type: 'goal' } }],
+  ['T', { tile: { type: 'low-ceiling' } }],
+  ['c', { tile: { type: 'plain' }, hasCube: true }],
+  ['W', { tile: { type: 'plain', elevation: 1 } }],
+  ...Array.from({ length: 9 }, (_, i) => [`${i + 1}`, { tile: { type: 'plain', elevation: -(i + 1) } }] as const),
+  ...GROUP_LETTERS.map((group) => [group, { tile: { type: 'switch', group } }] as const),
+  ...GROUP_LETTERS.map((group) => [group.toUpperCase(), { tile: { type: 'gate', group } }] as const),
 ]);
 
 const PROPERTY_KINDS: ReadonlyMap<string, 'text' | 'number'> = new Map([
@@ -35,6 +46,7 @@ const PROPERTY_KINDS: ReadonlyMap<string, 'text' | 'number'> = new Map([
   ['startLength', 'number'],
   ['goalLength', 'number'],
   ['blades', 'text'],
+  ['symbols', 'text'],
 ]);
 
 /** A line of the text map with its number, for error messages. */
@@ -50,14 +62,21 @@ interface Floor {
   readonly looseCubes: readonly object[];
 }
 
+/** The map, with where each of its tiles is in the text map, for error messages. */
+interface TextMap extends Omit<Floor, 'blades'> {
+  readonly tilePlaces: readonly string[];
+}
+
 type Properties = Readonly<Record<string, string | number>>;
 
 /** Returns the text of a valid level file, or everything wrong with the text map. */
 export function convertTextMap(text: string): ConvertResult {
   const errors: string[] = [];
   const [propertyLines, rows] = splitTextMap(text);
-  const { goalLength, blades, ...properties } = readProperties(propertyLines, errors);
-  const floor = { ...readMap(rows, goalLength, errors), blades: readBlades(blades, errors) };
+  const { goalLength, blades, symbols, ...properties } = readProperties(propertyLines, errors);
+  const meanings = new Map([...MEANINGS, ...readSymbols(symbols, errors)]);
+  const { tilePlaces, ...map } = readMap(rows, meanings, goalLength, errors);
+  const floor = { ...map, blades: readBlades(blades, errors) };
   if (rows.length === 0) errors.push('the map is missing. It goes after the properties and a blank line');
   if (errors.length > 0) return { ok: false, errors };
 
@@ -65,7 +84,7 @@ export function convertTextMap(text: string): ConvertResult {
   const loaded = loadLevel(json);
   if (loaded.ok) return { ok: true, json };
   // Every goal in the map shares one goalLength, so the same error can come up more than once.
-  return { ok: false, errors: [...new Set(loaded.errors.map(formatTextMapError))] };
+  return { ok: false, errors: [...new Set(loaded.errors.map((error) => formatTextMapError(error, tilePlaces)))] };
 }
 
 /** Splits a text map at its first blank line, leaving out blank lines around either part. */
@@ -111,8 +130,32 @@ function readBlades(value: string | number | undefined, errors: string[]): Blade
   });
 }
 
-function readMap(rows: readonly Line[], goalLength: string | number | undefined, errors: string[]): Omit<Floor, 'blades'> {
+/** Reads symbols such as `! switch s, ? gate s`, which give more characters a meaning in this text map. */
+function readSymbols(value: string | number | undefined, errors: string[]): Map<string, Meaning> {
+  const symbols = new Map<string, Meaning>();
+  if (value === undefined) return symbols;
+  for (const item of `${value}`.split(',')) {
+    const text = item.trim();
+    const [, character, type, group, cube] = /^(\S)\s+(switch|gate)\s+(\S+)(\s+with\s+cube)?$/u.exec(text) ?? [];
+    if (!character || !group || (type === 'gate' && cube))
+      errors.push(
+        `symbols: ${JSON.stringify(text)} must be a character and its meaning, such as "! switch s", "? gate s" or "+ switch a with cube"`,
+      );
+    else if (MEANINGS.has(character) || symbols.has(character))
+      errors.push(`symbols: ${JSON.stringify(character)} already has a meaning`);
+    else symbols.set(character, { tile: { type: type as 'switch' | 'gate', group }, hasCube: cube !== undefined });
+  }
+  return symbols;
+}
+
+function readMap(
+  rows: readonly Line[],
+  meanings: ReadonlyMap<string, Meaning>,
+  goalLength: string | number | undefined,
+  errors: string[],
+): TextMap {
   const tiles: object[] = [];
+  const tilePlaces: string[] = [];
   const looseCubes: object[] = [];
   rows.forEach(({ number, text }, y) => {
     const property = text.split(':', 1)[0]!.trim();
@@ -121,22 +164,27 @@ function readMap(rows: readonly Line[], goalLength: string | number | undefined,
       return;
     }
     [...text].forEach((character, x) => {
-      const tile = TILES.get(character);
-      if (tile === undefined)
-        errors.push(`line ${number}, column ${x + 1}: ${JSON.stringify(character)} is not a known map character`);
-      else if (tile?.type === 'goal') tiles.push({ x, y, ...tile, length: goalLength });
-      else if (tile) tiles.push({ x, y, ...tile });
-      if (character === LOOSE_CUBE) looseCubes.push({ x, y });
+      const place = `line ${number}, column ${x + 1}`;
+      const meaning = meanings.get(character);
+      if (!meaning) errors.push(`${place}: ${JSON.stringify(character)} is not a known map character`);
+      if (!meaning?.tile) return;
+      const { tile, hasCube } = meaning;
+      tiles.push(tile.type === 'goal' ? { x, y, ...tile, length: goalLength } : { x, y, ...tile });
+      tilePlaces.push(place);
+      if (hasCube) looseCubes.push({ x, y });
     });
   });
-  return { tiles, looseCubes };
+  return { tiles, looseCubes, tilePlaces };
 }
 
 /** Names the part of the text map that an error in the level file comes from. */
-const formatTextMapError = ({ path, message }: LevelError): string =>
+const formatTextMapError = ({ path, message }: LevelError, tilePlaces: readonly string[]): string =>
   formatError({
     message,
-    path: path.replace(/^floors\[0\]\.tiles\[\d+\]\.length$/, 'goalLength').replace(/^floors\[0\]\.tiles$/, 'map'),
+    path: path
+      .replace(/^floors\[0\]\.tiles\[\d+\]\.length$/, 'goalLength')
+      .replace(/^floors\[0\]\.tiles\[(\d+)\]/, (_, i) => tilePlaces[Number(i)]!)
+      .replace(/^floors\[0\]\.tiles$/, 'map'),
   }).replaceAll('floors[0].blades', 'blades');
 
 /** Writes one tile, blade or loose cube per line, so that level files stay readable. */

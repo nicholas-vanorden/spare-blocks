@@ -4,6 +4,7 @@ import lowCeiling from '../../public/levels/low-ceiling.json?raw';
 import sacrifice from '../../public/levels/sacrifice.json?raw';
 import sticky from '../../public/levels/sticky.json?raw';
 import theBlade from '../../public/levels/the-blade.json?raw';
+import twoAtOnce from '../../public/levels/two-at-once.json?raw';
 import { loadLevel } from './load-level.ts';
 import { initialState, move } from './rules.ts';
 import { solve } from './solver.ts';
@@ -43,6 +44,7 @@ test.each([
   ['Sticky', sticky, 11],
   ['Low ceiling', lowCeiling, 15],
   ['The blade', theBlade, 18],
+  ['Two at once', twoAtOnce, 30],
 ])('%s takes the fewest moves the prototype found', (_, text, moves) => {
   const level = load(text);
   const result = solve(level, LIMIT);
@@ -60,8 +62,11 @@ test('Sacrifice takes 14 moves', () => {
   expect(result.path).toHaveLength(14);
 });
 
-test('Sacrifice is unsolvable with one block', () => {
-  const level = load(JSON.stringify({ ...JSON.parse(sacrifice), blocks: 1 }));
+test.each([
+  ['Sacrifice', sacrifice],
+  ['Two at once', twoAtOnce],
+])('%s is unsolvable with one block', (_, text) => {
+  const level = load(JSON.stringify({ ...JSON.parse(text), blocks: 1 }));
   expect(solve(level, LIMIT)).toEqual({ outcome: 'unsolvable' });
 });
 

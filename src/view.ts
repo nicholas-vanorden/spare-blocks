@@ -20,7 +20,10 @@ const COLOR = {
   blade: 0xeaf2f7,
   bladeGlow: 0x8fa3b0,
   bladeBase: 0x2a1430,
+  groupMark: 0xffffff,
 };
+/** The colors of switch groups, in order. With more groups they repeat, and only the marks tell those groups apart. */
+const GROUP_COLORS = [0x1c63d6, 0x1c7f4b, 0x7b3fc4, 0xb45309, 0x0b7f8c];
 
 const ROLL_MS = 170;
 const FALL_MS = 420;
@@ -33,6 +36,7 @@ const SPAWN_HEIGHT = 6;
 const RAISED_TILE_HEIGHT = 0.8;
 const CEILING_TOP = 1.4;
 const CEILING_THICKNESS = 0.26;
+const GATE_HEIGHT = 1.1;
 const HOP_HEIGHT = 0.22;
 /** How far a refused roll tips the block, in radians. */
 const NUDGE_ANGLE = 0.12;
@@ -59,6 +63,8 @@ function bladeGeometry(): THREE.BufferGeometry {
   const profile = new THREE.Shape([new THREE.Vector2(-0.07, 0), new THREE.Vector2(0.07, 0), new THREE.Vector2(0, 0.72)]);
   return new THREE.ExtrudeGeometry(profile, { depth: 0.96, bevelEnabled: false });
 }
+
+type GroupTile = Extract<Tile, { group: string }>;
 
 const cssColor = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 
@@ -135,11 +141,15 @@ export class View {
       emissiveIntensity: 0.45,
     }),
     bladeBase: material(COLOR.bladeBase),
+    groups: GROUP_COLORS.map((color) => material(color)),
+    groupMark: material(COLOR.groupMark),
     lid: new THREE.MeshStandardMaterial({ roughness: 0.6 }),
   };
   readonly #reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   #level: Level;
   #raisedTileHeight = RAISED_TILE_HEIGHT;
+  /** Numbers the level's switch groups from 0. */
+  #groupNumbers: ReadonlyMap<string, number> = new Map();
   /** The next frame of the animation in progress. */
   #frame = 0;
 
@@ -172,6 +182,7 @@ export class View {
     this.#sun.target.position.set(width / 2, 0, height / 2);
     const hasCeiling = [...level.tiles.values()].some(({ type }) => type === 'low-ceiling');
     this.#raisedTileHeight = hasCeiling ? CEILING_TOP : RAISED_TILE_HEIGHT; // Walls reach up to the ceilings.
+    this.#groupNumbers = new Map([...level.switchGroups.keys()].map((group, i) => [group, i]));
     const { lid } = this.#materials;
     lid.map?.dispose();
     for (const tile of level.tiles.values()) if (tile.type === 'goal') lid.map = lidTexture(tile.length);
@@ -296,12 +307,16 @@ export class View {
     this.#renderer.render(this.#scene, this.#camera);
   }
 
-  #build({ block, status, elevations, looseCubes }: State): void {
+  #build({ block, status, elevations, looseCubes, openGroups }: State): void {
     this.#board.clear();
     this.#moving.clear();
     this.#moving.position.y = status === 'won' && block ? -block.length : 0; // A winning block fills the goal.
+    const covered = new Set([...looseCubes, ...(block ? positionsUnder(block) : [])].map(({ x, y }) => positionKey(x, y)));
     for (const tile of this.#level.tiles.values()) {
-      if (tile.type === 'goal') this.#addGoal(tile, status === 'won' || block?.length === tile.length);
+      if (tile.type === 'switch')
+        this.#addSwitch(tile, covered.has(positionKey(tile.x, tile.y)) || openGroups.includes(tile.group));
+      else if (tile.type === 'gate') this.#addGate(tile, openGroups.includes(tile.group));
+      else if (tile.type === 'goal') this.#addGoal(tile, status === 'won' || block?.length === tile.length);
       else if (tile.type === 'low-ceiling') this.#addLowCeiling(tile);
       else if (tile.type === 'start' || tile.elevation === 0) this.#addFlush(tile);
       else if (tile.elevation > 0) this.#addRaised(tile);
@@ -330,6 +345,59 @@ export class View {
     this.#addFlush({ x, y });
     const middle = CEILING_TOP - CEILING_THICKNESS / 2;
     this.#addBox(this.#materials.lowCeiling, [x + 0.5, middle, y + 0.5], [1, CEILING_THICKNESS, 1]).castShadow = false;
+  }
+
+  #addSwitch(tile: GroupTile, down: boolean): void {
+    this.#addFlush(tile);
+    if (down) this.#addPlate(tile, 0.01, 0.03);
+    else this.#addPlate(tile, 0.035, 0.08);
+  }
+
+  /** Posts while closed, and a strip across the tile once open. Marked only if the level has other groups. */
+  #addGate(tile: GroupTile, open: boolean): void {
+    const { x, y } = tile;
+    const number = this.#groupNumbers.get(tile.group)!;
+    const groupMaterial = this.#groupMaterial(number);
+    const hasMarks = this.#groupNumbers.size > 1;
+    this.#addFlush(tile);
+    if (open) {
+      this.#addBox(groupMaterial, [x + 0.5, 0.01, y + 0.5], [0.3, 0.03, 0.97]);
+      if (hasMarks) this.#addMarks(tile, 0.03, { count: number + 1, columns: 1, pitch: 0.9 / (number + 1), size: 0.16 });
+      return;
+    }
+    for (const offset of [-0.32, 0, 0.32])
+      this.#addBox(groupMaterial, [x + 0.5, GATE_HEIGHT / 2, y + 0.5 + offset], [0.2, GATE_HEIGHT, 0.2]);
+    if (hasMarks) this.#addPlate(tile, GATE_HEIGHT + 0.04, 0.08);
+  }
+
+  /** The top of a switch, with as many marks as the number of its group. Closed gates have the same one. */
+  #addPlate({ x, y, group }: GroupTile, middle: number, height: number): void {
+    const number = this.#groupNumbers.get(group)!;
+    const columns = Math.ceil(Math.sqrt(number + 1));
+    this.#addBox(this.#groupMaterial(number), [x + 0.5, middle, y + 0.5], [0.7, height, 0.7]);
+    this.#addMarks({ x, y }, middle + height / 2 + 0.005, { count: number + 1, columns, pitch: 0.6 / columns, size: 0.3 });
+  }
+
+  /** Draws white squares in rows around the middle of a tile. They are smaller than `size` if `pitch` leaves less room. */
+  #addMarks(
+    { x, y }: Position,
+    height: number,
+    { count, columns, pitch, size }: Readonly<Record<'count' | 'columns' | 'pitch' | 'size', number>>,
+  ): void {
+    const side = Math.min(size, pitch * 0.65);
+    const rows = Math.ceil(count / columns);
+    for (let i = 0; i < count; i++) {
+      const row = Math.floor(i / columns);
+      const inRow = Math.min(columns, count - row * columns);
+      const dx = ((i % columns) - (inRow - 1) / 2) * pitch;
+      const dz = (row - (rows - 1) / 2) * pitch;
+      this.#addBox(this.#materials.groupMark, [x + 0.5 + dx, height, y + 0.5 + dz], [side, 0.02, side]);
+    }
+  }
+
+  #groupMaterial(number: number): THREE.Material {
+    const { groups } = this.#materials;
+    return groups[number % groups.length]!;
   }
 
   #addBlade({ x, y, side }: Blade): void {
