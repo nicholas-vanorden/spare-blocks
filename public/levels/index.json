@@ -1,1 +1,14 @@
-{ "levels": ["first-roll.json", "sacrifice.json", "sticky.json", "low-ceiling.json", "the-blade.json", "two-at-once.json"] }
+{
+  "levels": [
+    "first-roll.json",
+    "mind-the-gap.json",
+    "sacrifice.json",
+    "sticky.json",
+    "low-ceiling.json",
+    "deep-end.json",
+    "the-blade.json",
+    "too-tall.json",
+    "two-at-once.json",
+    "one-by-one.json"
+  ]
+}
