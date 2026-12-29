@@ -46,7 +46,7 @@ test.each([
   ['Low ceiling', lowCeiling, 15],
   ['The blade', theBlade, 18],
   ['Two at once', twoAtOnce, 30],
-])('%s takes the fewest moves the prototype found', (_, text, moves) => {
+])('%s takes the fewest possible moves', (_, text, moves) => {
   const level = load(text);
   const result = solve(level, LIMIT);
   if (result.outcome !== 'solved') throw new Error(result.outcome);
