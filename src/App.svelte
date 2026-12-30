@@ -3,7 +3,7 @@
   import CoinIcon from './CoinIcon.svelte';
   import type { Level } from './core/level';
   import { formatError } from './core/load-level';
-  import { countCoins, isCompleted, mergeProgress, solvePublishedLevel, winCoreLevel, type WinCoins } from './core/progression';
+  import { countCoins, isCompleted, mergeProgress, solvePublishedLevel, winCoreLevel, type Win, type WinCoins } from './core/progression';
   import { combineLevels, fetchLevels, keepLoaded, type LevelEntry } from './level-source';
   import LevelSelect from './LevelSelect.svelte';
   import PlayScreen from './PlayScreen.svelte';
@@ -80,9 +80,9 @@
   }
 
   /** Saves what a win earns. Returns the level's coins, if it is a level that has them. */
-  function win(level: Level, moves: number): WinCoins | undefined {
+  function win(level: Level, how: Win): WinCoins | undefined {
     const before = mergeProgress(progress, loadProgress()); // Another tab may have saved more since.
-    const won = isCore(level) ? winCoreLevel(before, level, moves) : undefined;
+    const won = isCore(level) ? winCoreLevel(before, level, how) : undefined;
     progress = won ? won.progress : solvePublishedLevel(before, level.id);
     saveProgress(progress);
     return won?.coins;
@@ -152,6 +152,7 @@
 <PlayScreen
   bind:this={playScreen}
   active={screen === 'play' && !nothingLoaded}
+  hasCoins={!!currentLevel && isCore(currentLevel)}
   nextLabel={nextLevel ? 'Next level' : 'Play again'}
   onsolved={win}
   onnext={() => choose(nextLevel ?? levels[0]!)}

@@ -25,7 +25,7 @@ Add a level file to `public/levels/` and list it in `public/levels/index.json`, 
 A core level needs a `timeLimit`, in whole seconds, and its `fewestMoves`. Players earn one coin for completing the level within the time limit and another for completing it in the fewest moves. Other levels can leave out either one.
 
 - **Fewest moves:** run the [level check](#checking-a-level), which says how few moves the level takes.
-- **Time limit:** start with 10 seconds plus 2 for each of the fewest moves, rounded up to the next 5. For 8 moves, that is 26, so 30. Then play the level and adjust it. Nothing checks the formula, so any limit that feels right is fine.
+- **Time limit:** start with 10 seconds plus 2 for each of the fewest moves, rounded up to the next 5. For 8 moves, that is 26, so 30. Then play the level and adjust it. Nothing checks the formula, so any limit that feels right is fine. The time starts with the player's first move.
 
 A plain tile can have an `elevation`, a whole number from -20 to 20. Below 0 is a pit of that depth. Above 0 is a raised tile, which blocks can't land on. Left out, it is 0.
 
