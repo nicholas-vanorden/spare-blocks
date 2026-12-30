@@ -1,22 +1,22 @@
-const KEY = 'spare-blocks-solved';
+// Keeps the player's progress on this device.
+import { formatProgress, readProgress, type Progress } from './core/progression';
 
-/** The IDs of the levels solved on this device. Empty if nothing usable is saved, or if saving isn't allowed. */
-export function readSolved(): ReadonlySet<string> {
+const KEY = 'spare-blocks-progress';
+
+/** The progress saved on this device. There is none if nothing usable is saved, or if saving isn't allowed. */
+export function loadProgress(): Progress {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
-    return new Set(Array.isArray(saved) ? saved.filter((id) => typeof id === 'string') : []);
+    return readProgress(localStorage.getItem(KEY));
   } catch {
-    return new Set();
+    return readProgress(null);
   }
 }
 
-/** Adds a level to the solved ones and saves them, if the device allows it. */
-export function addSolved(solved: ReadonlySet<string>, id: string): ReadonlySet<string> {
-  const added = new Set([...readSolved(), ...solved, id]); // Another tab may have saved more since.
+/** Saves progress in place of what was saved before, if the device allows it. */
+export function saveProgress(progress: Progress): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify([...added]));
+    localStorage.setItem(KEY, formatProgress(progress));
   } catch {
     // Progress then lasts until the page is closed.
   }
-  return added;
 }
