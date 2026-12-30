@@ -4,6 +4,8 @@
   "name": "Too tall",
   "tip": "A block that is too long for a pit sticks up and stays in the way. Choose where to leave it.",
   "blocks": 2,
+  "timeLimit": 60,
+  "fewestMoves": 24,
   "floors": [
     {
       "tiles": [

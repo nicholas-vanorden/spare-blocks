@@ -23,6 +23,10 @@ export interface Level {
   /** Total number of blocks, including the one in play. */
   readonly blocks: number;
   readonly startLength: number;
+  /** In seconds. Every core level has one. */
+  readonly timeLimit?: number;
+  /** Every core level has this, and the level check makes sure that it's right. */
+  readonly fewestMoves?: number;
   /** The floor spans x from 0 to width - 1 and y from 0 to height - 1. */
   readonly width: number;
   readonly height: number;

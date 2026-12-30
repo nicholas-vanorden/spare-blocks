@@ -4,6 +4,8 @@
   "name": "Mind the gap",
   "tip": "A pit only swallows a block that is fully over it. Keep one end out of it and you can cross.",
   "blocks": 1,
+  "timeLimit": 40,
+  "fewestMoves": 14,
   "floors": [
     {
       "tiles": [

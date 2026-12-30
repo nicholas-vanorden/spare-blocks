@@ -4,6 +4,8 @@
   "name": "The blade",
   "tip": "Land across the blade to cut your block. Use Swap right after a cut to take the other piece.",
   "blocks": 1,
+  "timeLimit": 50,
+  "fewestMoves": 18,
   "floors": [
     {
       "tiles": [

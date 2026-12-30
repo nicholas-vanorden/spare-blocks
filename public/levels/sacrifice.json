@@ -4,6 +4,8 @@
   "name": "Sacrifice",
   "tip": "A pit swallows a block that is fully over it, and the block becomes floor. You have a spare.",
   "blocks": 2,
+  "timeLimit": 40,
+  "fewestMoves": 14,
   "floors": [
     {
       "tiles": [

@@ -79,6 +79,11 @@ class Reader {
     return this.fail(path, `must be a whole number ${max === undefined ? `of at least ${min}` : `from ${min} to ${max}`}`);
   }
 
+  /** A whole number of at least 1 that can be left out. */
+  optionalWholeNumber(value: unknown, path: string): number | undefined {
+    return value === undefined ? undefined : this.wholeNumber(value, path, 1);
+  }
+
   /** The `x` and `y` of a tile, or of something on the floor. */
   position({ x, y }: JsonObject, path: string): Position | undefined {
     const column = this.wholeNumber(x, `${path}.x`, 0);
@@ -112,18 +117,21 @@ function readLevel(reader: Reader, value: unknown): Level | undefined {
   if (file.formatVersion !== FORMAT_VERSION)
     return reader.fail('formatVersion', `must be ${FORMAT_VERSION}, but is ${JSON.stringify(file.formatVersion)}`);
 
-  reader.onlyProperties(file, ['formatVersion', 'id', 'name', 'tip', 'blocks', 'startLength', 'floors'], '');
+  const known = ['formatVersion', 'id', 'name', 'tip', 'blocks', 'startLength', 'timeLimit', 'fewestMoves', 'floors'];
+  reader.onlyProperties(file, known, '');
   const id = reader.text(file.id, 'id');
   const name = reader.text(file.name, 'name');
   const tip = reader.text(file.tip, 'tip');
   const blocks = reader.wholeNumber(file.blocks, 'blocks', 1);
   const startLength =
     file.startLength === undefined ? DEFAULT_START_LENGTH : reader.length(file.startLength, 'startLength');
+  const timeLimit = reader.optionalWholeNumber(file.timeLimit, 'timeLimit');
+  const fewestMoves = reader.optionalWholeNumber(file.fewestMoves, 'fewestMoves');
   const floor = readFloors(reader, file.floors);
 
   if (id === undefined || name === undefined || tip === undefined) return;
   if (blocks === undefined || startLength === undefined || !floor) return;
-  return { id, name, tip, blocks, startLength, ...floor };
+  return { id, name, tip, blocks, startLength, timeLimit, fewestMoves, ...floor };
 }
 
 type Floor = Pick<Level, 'width' | 'height' | 'start' | 'tiles' | 'switchGroups' | 'blades' | 'looseCubes'>;

@@ -10,7 +10,7 @@ Needs Node.js 22.18 or later. Run `npm install` once, then:
 | `npm run dev` | Runs the game locally and reloads on changes |
 | `npm run check` | Checks types |
 | `npm test` | Runs the tests |
-| `npm run check-core-levels` | Checks that every core level is valid and can be solved |
+| `npm run check-core-levels` | Checks that every core level is valid, can be solved, and has a time limit and the right fewest moves |
 | `npm run build` | Runs all the checks above and builds the game into `dist/` |
 | `npm run preview` | Serves the built game |
 
@@ -22,6 +22,11 @@ To try the built game on a phone, run `npm run build` and then `npm run preview 
 
 Add a level file to `public/levels/` and list it in `public/levels/index.json`, in playing order. No code change is needed. `public/levels/first-roll.json` is an example of the format. A starting length or goal length can be at most 20.
 
+A core level needs a `timeLimit`, in whole seconds, and its `fewestMoves`. Players earn one coin for completing the level within the time limit and another for completing it in the fewest moves. Other levels can leave out either one.
+
+- **Fewest moves:** run the [level check](#checking-a-level), which says how few moves the level takes.
+- **Time limit:** start with 10 seconds plus 2 for each of the fewest moves, rounded up to the next 5. For 8 moves, that is 26, so 30. Then play the level and adjust it. Nothing checks the formula, so any limit that feels right is fine.
+
 A plain tile can have an `elevation`, a whole number from -20 to 20. Below 0 is a pit of that depth. Above 0 is a raised tile, which blocks can't land on. Left out, it is 0.
 
 A floor can have `blades`. Each is on the `right` or `bottom` side of a position, such as `{ "x": 1, "y": 3, "side": "bottom" }`, and must be next to a tile. For the left or top side, use the position before it.
@@ -30,7 +35,7 @@ A `switch` tile and a `gate` tile each have a `group`, which can be any text, su
 
 A floor can have `looseCubes`, such as `{ "x": 8, "y": 3 }`. Each must be on a switch or a plain tile with an elevation of 0.
 
-The build fails if a core level is invalid or can't be solved, or if the index lists a missing file or two levels with the same `id`.
+The build fails if a core level is invalid or can't be solved, if its time limit or fewest moves is missing, if its fewest moves is wrong, or if the index lists a missing file or two levels with the same `id`.
 
 ## Drafting a level as a text map
 
@@ -58,6 +63,8 @@ S#######
 | `blocks` | Total number of blocks, including the one in play |
 | `startLength` | Length each block starts with, from 1 to 20. Optional, 2 if left out. |
 | `goalLength` | Length the goal needs, from 1 to 20 |
+| `timeLimit` | Time limit in whole seconds. Optional, but a core level needs it. |
+| `fewestMoves` | Fewest moves that solve the level. Optional, but a core level needs it. |
 | `blades` | Blades, separated by commas, such as `1 3 bottom, 4 2 right`. Optional. Each is an `x`, a `y` and a side, `right` or `bottom`. Columns (`x`) and rows (`y`) of the map are counted from 0. |
 | `symbols` | More map characters, separated by commas, such as `! switch s, ? gate s`. Optional. See below. |
 
@@ -98,7 +105,9 @@ This works on any level file, inside or outside this repo:
 node tools/check-level.ts path/to/level.json
 ```
 
-It says how few moves the level takes, or what is wrong and where. You can give it several files, or a folder with an `index.json` to check every level listed there. It exits with an error unless every level is valid and proven solvable.
+It says how few moves the level takes, or what is wrong and where. You can give it several files, or a folder with an `index.json` to check every level listed there. It exits with an error unless every level is valid and proven solvable. If a level has a `fewestMoves`, that must be right too.
+
+For core levels, add `--core`, which also requires a `timeLimit` and `fewestMoves`. `npm run check-core-levels` does this.
 
 It gives up on a level after searching 5,000,000 positions. Use `--limit <positions>` to change that. A much higher limit can run out of memory.
 

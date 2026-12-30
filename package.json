@@ -10,7 +10,7 @@
     "dev": "vite",
     "check": "tsc -p src/core && tsc -p tools && svelte-check --fail-on-warnings",
     "test": "vitest run",
-    "check-core-levels": "node tools/check-level.ts public/levels",
+    "check-core-levels": "node tools/check-level.ts --core public/levels",
     "build": "npm run check && npm test && npm run check-core-levels && vite build",
     "preview": "vite preview"
   },
