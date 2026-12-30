@@ -80,7 +80,7 @@ class Reader {
   }
 
   /** A whole number of at least 1 that can be left out. */
-  optionalCount(value: unknown, path: string): number | undefined {
+  optionalWholeNumber(value: unknown, path: string): number | undefined {
     return value === undefined ? undefined : this.wholeNumber(value, path, 1);
   }
 
@@ -125,8 +125,8 @@ function readLevel(reader: Reader, value: unknown): Level | undefined {
   const blocks = reader.wholeNumber(file.blocks, 'blocks', 1);
   const startLength =
     file.startLength === undefined ? DEFAULT_START_LENGTH : reader.length(file.startLength, 'startLength');
-  const timeLimit = reader.optionalCount(file.timeLimit, 'timeLimit');
-  const fewestMoves = reader.optionalCount(file.fewestMoves, 'fewestMoves');
+  const timeLimit = reader.optionalWholeNumber(file.timeLimit, 'timeLimit');
+  const fewestMoves = reader.optionalWholeNumber(file.fewestMoves, 'fewestMoves');
   const floor = readFloors(reader, file.floors);
 
   if (id === undefined || name === undefined || tip === undefined) return;

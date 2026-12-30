@@ -10,7 +10,7 @@ Needs Node.js 22.18 or later. Run `npm install` once, then:
 | `npm run dev` | Runs the game locally and reloads on changes |
 | `npm run check` | Checks types |
 | `npm test` | Runs the tests |
-| `npm run check-core-levels` | Checks that every core level is valid and can be solved |
+| `npm run check-core-levels` | Checks that every core level is valid, can be solved, and has a time limit and the right fewest moves |
 | `npm run build` | Runs all the checks above and builds the game into `dist/` |
 | `npm run preview` | Serves the built game |
 
@@ -22,7 +22,7 @@ To try the built game on a phone, run `npm run build` and then `npm run preview 
 
 Add a level file to `public/levels/` and list it in `public/levels/index.json`, in playing order. No code change is needed. `public/levels/first-roll.json` is an example of the format. A starting length or goal length can be at most 20.
 
-A core level needs a `timeLimit`, in whole seconds, and its `fewestMoves`. Players earn coins by completing the level within the time limit and in the fewest moves. Other levels can leave out either one.
+A core level needs a `timeLimit`, in whole seconds, and its `fewestMoves`. Players earn one coin for completing the level within the time limit and another for completing it in the fewest moves. Other levels can leave out either one.
 
 - **Fewest moves:** run the [level check](#checking-a-level), which says how few moves the level takes.
 - **Time limit:** start with 10 seconds plus 2 for each of the fewest moves, rounded up to the next 5. For 8 moves, that is 26, so 30. Then play the level and adjust it. Nothing checks the formula, so any limit that feels right is fine.
