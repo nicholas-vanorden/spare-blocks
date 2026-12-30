@@ -50,6 +50,8 @@ const PROPERTY_KINDS: ReadonlyMap<string, 'text' | 'number'> = new Map([
   ['tip', 'text'],
   ['blocks', 'number'],
   ['startLength', 'number'],
+  ['timeLimit', 'number'],
+  ['fewestMoves', 'number'],
   ['goalLength', 'number'],
   ['blades', 'text'],
   ['symbols', 'text'],

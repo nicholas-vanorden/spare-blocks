@@ -44,6 +44,8 @@ test("the spec's map of First roll gives the core level", () => {
 name: First roll
 tip: Roll the block and stand it up on the hole.
 blocks: 1
+timeLimit: 30
+fewestMoves: 8
 goalLength: 2
 
 ########
@@ -129,6 +131,8 @@ test("the spec's map of Two at once gives the core level", () => {
 name: Two at once
 tip: Both blue switches must be down together. The gate then stays open.
 blocks: 3
+timeLimit: 70
+fewestMoves: 30
 goalLength: 2
 blades: 3 2 bottom
 
@@ -146,6 +150,11 @@ blades: 3 2 bottom
 test('the starting length is optional', () => {
   const file = JSON.parse(convert(`${HEADER}\nstartLength: 3\n\nS#G`));
   expect(file.startLength).toBe(3);
+});
+
+test('a time limit and the fewest moves are kept', () => {
+  const file = JSON.parse(convert(`${HEADER}\ntimeLimit: 30\nfewestMoves: 8\n\nS#G`));
+  expect(file).toMatchObject({ timeLimit: 30, fewestMoves: 8 });
 });
 
 test('text that looks like a number stays text', () => {
@@ -195,6 +204,7 @@ test.each([
   ['blocks that are not a number', `${HEADER.replace('blocks: 1', 'blocks: one')}\n\nS#G`, 'blocks: must be a whole number of at least 1'],
   ['empty blocks', `${HEADER.replace('blocks: 1', 'blocks:')}\n\nS#G`, 'blocks: must be a whole number of at least 1'],
   ['a start length over 20', `${HEADER}\nstartLength: 21\n\nS#G`, 'startLength: must be a whole number from 1 to 20'],
+  ['a time limit with a unit', `${HEADER}\ntimeLimit: 30s\n\nS#G`, 'timeLimit: must be a whole number of at least 1'],
   ['a missing goal length', `${HEADER.replace('\ngoalLength: 2', '')}\n\nS#G`, 'goalLength: is missing'],
   ['a goal length of 0', `${HEADER.replace('goalLength: 2', 'goalLength: 0')}\n\nS#G`, 'goalLength: must be a whole number from 1 to 20'],
   [

@@ -4,6 +4,8 @@
   "name": "First roll",
   "tip": "Roll the block and stand it up on the hole.",
   "blocks": 1,
+  "timeLimit": 30,
+  "fewestMoves": 8,
   "floors": [
     {
       "tiles": [

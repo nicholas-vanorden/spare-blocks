@@ -4,6 +4,8 @@
   "name": "Low ceiling",
   "tip": "You can only roll sideways under a ceiling, so a block longer than the gap won’t fit.",
   "blocks": 1,
+  "timeLimit": 40,
+  "fewestMoves": 15,
   "floors": [
     {
       "tiles": [

@@ -4,6 +4,8 @@
   "name": "Sticky",
   "tip": "This hole needs a longer block. Touch the pink cube with an end of yours.",
   "blocks": 1,
+  "timeLimit": 35,
+  "fewestMoves": 11,
   "floors": [
     {
       "tiles": [

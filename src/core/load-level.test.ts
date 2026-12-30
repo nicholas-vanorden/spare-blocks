@@ -57,6 +57,16 @@ test('a start and goal length of 20 are allowed', () => {
   expect(tileAt(level, 4, 2)).toMatchObject({ length: 20 });
 });
 
+test('a time limit and the fewest moves load', () => {
+  expect(loadValid({ ...validFile(), timeLimit: 30, fewestMoves: 8 })).toMatchObject({ timeLimit: 30, fewestMoves: 8 });
+});
+
+test('a level can leave out its time limit and fewest moves', () => {
+  const level = loadValid(validFile());
+  expect(level.timeLimit).toBeUndefined();
+  expect(level.fewestMoves).toBeUndefined();
+});
+
 test('a plain tile can be lowered or raised, and is flush by default', () => {
   const file: Json = validFile();
   file.floors[0].tiles.push(
@@ -170,6 +180,11 @@ test.each<[string, (file: Json, tiles: Json[]) => void, string]>([
   ['a start length of 0', (f) => (f.startLength = 0), 'startLength: must be a whole number from 1 to 20'],
   ['a start length in text', (f) => (f.startLength = '2'), 'startLength: must be a whole number from 1 to 20'],
   ['a start length over 20', (f) => (f.startLength = 21), 'startLength: must be a whole number from 1 to 20'],
+  ['a time limit of 0', (f) => (f.timeLimit = 0), 'timeLimit: must be a whole number of at least 1'],
+  ['a time limit with a fraction', (f) => (f.timeLimit = 30.5), 'timeLimit: must be a whole number of at least 1'],
+  ['a time limit in text', (f) => (f.timeLimit = '30'), 'timeLimit: must be a whole number of at least 1'],
+  ['fewest moves of 0', (f) => (f.fewestMoves = 0), 'fewestMoves: must be a whole number of at least 1'],
+  ['fewest moves of null', (f) => (f.fewestMoves = null), 'fewestMoves: must be a whole number of at least 1'],
   ['an unknown level property', (f) => (f.author = 'me'), 'author: is not a known property'],
   ['missing floors', (f) => delete f.floors, 'floors: is missing'],
   ['floors that are not a list', (f) => (f.floors = {}), 'floors: must be a list'],

@@ -4,6 +4,8 @@
   "name": "Two at once",
   "tip": "Both blue switches must be down together. The gate then stays open.",
   "blocks": 3,
+  "timeLimit": 70,
+  "fewestMoves": 30,
   "floors": [
     {
       "tiles": [

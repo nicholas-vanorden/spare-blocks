@@ -4,6 +4,8 @@
   "name": "One by one",
   "tip": "Every gate has its own switches, shown by its color and marks. Hold them all down together to open it.",
   "blocks": 1,
+  "timeLimit": 70,
+  "fewestMoves": 28,
   "floors": [
     {
       "tiles": [
