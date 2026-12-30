@@ -47,7 +47,7 @@ export interface Attempt {
   readonly started: boolean;
   readonly won: boolean;
   readonly paused: boolean;
-  /** The time used up to `changedAt`. */
+  /** The time used up to `changedAt`, in milliseconds. */
   readonly timeBefore: number;
   /** When the attempt last changed. */
   readonly changedAt: number;
@@ -78,8 +78,11 @@ export const pause = (attempt: Attempt, now: number): Attempt => change(attempt,
 
 export const resume = (attempt: Attempt, now: number): Attempt => change(attempt, now, { paused: false });
 
-/** The seconds to show as left. It is 0 only once the whole limit is used. */
-export const secondsLeft = (timeLimit: number, timeUsed: number): number => Math.max(0, Math.ceil(timeLimit - timeUsed / 1000));
+/**
+ * The seconds to show as left of a limit in seconds, after some time in milliseconds.
+ * It is 0 only once the whole limit is used.
+ */
+export const secondsLeft = (timeLimit: number, time: number): number => Math.max(0, Math.ceil(timeLimit - time / 1000));
 
 /** Writes seconds as minutes and seconds, such as 1:05. */
 export const formatTime = (seconds: number): string =>
@@ -96,9 +99,9 @@ export function winCoreLevel(
   const coins = new Set<Coin>(['completion']);
   if (level.timeLimit !== undefined && time <= level.timeLimit * 1000) coins.add('time');
   if (level.fewestMoves !== undefined && moves <= level.fewestMoves) coins.add('fewest-moves');
-  const now: LevelProgress = { coins, bestTime: time, fewestMovesUsed: moves };
+  const thisWin: LevelProgress = { coins, bestTime: time, fewestMovesUsed: moves };
   const earlier = before.coreLevels.get(level.id);
-  const merged = earlier ? mergeLevel(earlier, now) : now;
+  const merged = earlier ? mergeLevel(earlier, thisWin) : thisWin;
   return {
     progress: { ...before, coreLevels: new Map(before.coreLevels).set(level.id, merged) },
     coins: { earned: merged.coins, new: new Set([...coins].filter((coin) => !earlier?.coins.has(coin))) },
