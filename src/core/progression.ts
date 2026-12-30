@@ -8,8 +8,8 @@ export type Coin = (typeof COINS)[number];
 /** What a player has achieved in a core level they have completed. */
 export interface LevelProgress {
   readonly coins: ReadonlySet<Coin>;
-  /** The fewest moves the player has completed it in, if known. The fewest possible may be lower. */
-  readonly fewestMoves: number | undefined;
+  /** The fewest moves the player has completed it in, if known. */
+  readonly fewestMovesUsed: number | undefined;
 }
 
 export interface Progress {
@@ -19,10 +19,17 @@ export interface Progress {
   readonly solvedPublished: ReadonlySet<string>;
 }
 
+/** The coins of a core level that the player has just won. */
+export interface WinCoins {
+  /** All that the player has earned in the level, in this win or before. */
+  readonly earned: ReadonlySet<Coin>;
+  /** Those that this win earned for the first time. */
+  readonly new: ReadonlySet<Coin>;
+}
+
 export interface CoreWin {
   readonly progress: Progress;
-  /** The coins that this win earned for the first time. */
-  readonly newCoins: ReadonlySet<Coin>;
+  readonly coins: WinCoins;
 }
 
 export const NO_PROGRESS: Progress = { coreLevels: new Map(), solvedPublished: new Set() };
@@ -31,11 +38,12 @@ export const NO_PROGRESS: Progress = { coreLevels: new Map(), solvedPublished: n
 export function winCoreLevel(before: Progress, level: Pick<Level, 'id' | 'fewestMoves'>, moves: number): CoreWin {
   const coins = new Set<Coin>(['completion']);
   if (level.fewestMoves !== undefined && moves <= level.fewestMoves) coins.add('fewest-moves');
-  const earlier = before.coreLevels.get(level.id)?.coins;
-  const win: Progress = { ...NO_PROGRESS, coreLevels: new Map([[level.id, { coins, fewestMoves: moves }]]) };
+  const now: LevelProgress = { coins, fewestMovesUsed: moves };
+  const earlier = before.coreLevels.get(level.id);
+  const merged = earlier ? mergeLevel(earlier, now) : now;
   return {
-    progress: mergeProgress(before, win),
-    newCoins: new Set([...coins].filter((coin) => !earlier?.has(coin))),
+    progress: { ...before, coreLevels: new Map(before.coreLevels).set(level.id, merged) },
+    coins: { earned: merged.coins, new: new Set([...coins].filter((coin) => !earlier?.coins.has(coin))) },
   };
 }
 
@@ -43,6 +51,10 @@ export const solvePublishedLevel = (before: Progress, id: string): Progress => (
   ...before,
   solvedPublished: new Set([...before.solvedPublished, id]),
 });
+
+/** Whether the player has completed a core level. */
+export const isCompleted = ({ coreLevels }: Progress, id: string): boolean =>
+  !!coreLevels.get(id)?.coins.has('completion');
 
 export const countCoins = ({ coreLevels }: Progress): number =>
   [...coreLevels.values()].reduce((total, { coins }) => total + coins.size, 0);
@@ -59,17 +71,17 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
 
 const mergeLevel = (a: LevelProgress, b: LevelProgress): LevelProgress => ({
   coins: new Set([...a.coins, ...b.coins]),
-  fewestMoves:
-    a.fewestMoves === undefined || b.fewestMoves === undefined
-      ? (a.fewestMoves ?? b.fewestMoves)
-      : Math.min(a.fewestMoves, b.fewestMoves),
+  fewestMovesUsed:
+    a.fewestMovesUsed === undefined || b.fewestMovesUsed === undefined
+      ? (a.fewestMovesUsed ?? b.fewestMovesUsed)
+      : Math.min(a.fewestMovesUsed, b.fewestMovesUsed),
 });
 
 const VERSION = 1;
 
 /** Turns progress into text to save, which `readProgress` reads. */
 export function formatProgress({ coreLevels, solvedPublished }: Progress): string {
-  const levels = [...coreLevels].map(([id, { coins, fewestMoves }]) => [id, { coins: [...coins], fewestMoves }] as const);
+  const levels = [...coreLevels].map(([id, { coins, fewestMovesUsed }]) => [id, { coins: [...coins], fewestMovesUsed }] as const);
   return JSON.stringify({
     version: VERSION,
     coreLevels: Object.fromEntries(levels),
@@ -100,9 +112,9 @@ function readLevelProgress(value: unknown): LevelProgress | undefined {
   if (!isObject(value) || !Array.isArray(value.coins)) return;
   const saved: unknown[] = value.coins;
   const coins = new Set(COINS.filter((coin) => saved.includes(coin)));
-  const { fewestMoves } = value;
-  const usable = typeof fewestMoves === 'number' && Number.isSafeInteger(fewestMoves) && fewestMoves > 0;
-  return coins.size > 0 ? { coins, fewestMoves: usable ? fewestMoves : undefined } : undefined;
+  const { fewestMovesUsed } = value;
+  const usable = typeof fewestMovesUsed === 'number' && Number.isSafeInteger(fewestMovesUsed) && fewestMovesUsed > 0;
+  return coins.size > 0 ? { coins, fewestMovesUsed: usable ? fewestMovesUsed : undefined } : undefined;
 }
 
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>

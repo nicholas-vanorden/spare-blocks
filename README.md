@@ -16,7 +16,7 @@ Needs Node.js 22.18 or later. Run `npm install` once, then:
 
 To try the built game on a phone, run `npm run build` and then `npm run preview -- --host`. Open the network address it shows on a phone that is on the same Wi-Fi.
 
-`src/core/` holds the rules, solver and level loading. Nothing in it may import Three.js, Svelte or anything from the DOM.
+`src/core/` holds the rules, solver, level loading and progression. Nothing in it may import Three.js, Svelte or anything from the DOM.
 
 ## Adding a core level
 

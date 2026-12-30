@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import {
   countCoins,
   formatProgress,
+  isCompleted,
   mergeProgress,
   NO_PROGRESS,
   readProgress,
@@ -19,27 +20,28 @@ const after = (...wins: [level: { id: string; fewestMoves?: number }, moves: num
 const coins = (progress: Progress, id: string) => [...(progress.coreLevels.get(id)?.coins ?? [])];
 
 test('completing a level earns its completion coin', () => {
-  const { progress, newCoins } = winCoreLevel(NO_PROGRESS, LEVEL, 9);
+  const { progress, coins: won } = winCoreLevel(NO_PROGRESS, LEVEL, 9);
   expect(coins(progress, 'a')).toEqual(['completion']);
-  expect([...newCoins]).toEqual(['completion']);
+  expect([...won.new]).toEqual(['completion']);
 });
 
 test('completing a level in the fewest moves earns both coins at once', () => {
-  const { progress, newCoins } = winCoreLevel(NO_PROGRESS, LEVEL, 8);
+  const { progress, coins: won } = winCoreLevel(NO_PROGRESS, LEVEL, 8);
   expect(coins(progress, 'a')).toEqual(['completion', 'fewest-moves']);
-  expect([...newCoins]).toEqual(['completion', 'fewest-moves']);
+  expect([...won.new]).toEqual(['completion', 'fewest-moves']);
 });
 
 test('a later win can add the coin that is missing', () => {
-  const { progress, newCoins } = winCoreLevel(after([LEVEL, 12]), LEVEL, 8);
+  const { progress, coins: won } = winCoreLevel(after([LEVEL, 12]), LEVEL, 8);
   expect(coins(progress, 'a')).toEqual(['completion', 'fewest-moves']);
-  expect([...newCoins]).toEqual(['fewest-moves']);
+  expect([...won.new]).toEqual(['fewest-moves']);
+  expect([...won.earned]).toEqual(['completion', 'fewest-moves']);
 });
 
 test('a worse win later loses nothing', () => {
-  const { progress, newCoins } = winCoreLevel(after([LEVEL, 8]), LEVEL, 20);
+  const { progress, coins: won } = winCoreLevel(after([LEVEL, 8]), LEVEL, 20);
   expect(progress).toEqual(after([LEVEL, 8]));
-  expect([...newCoins]).toEqual([]);
+  expect([...won.new]).toEqual([]);
 });
 
 test('a coin is kept when the level changes so that fewer moves are possible', () => {
@@ -47,7 +49,13 @@ test('a coin is kept when the level changes so that fewer moves are possible', (
 });
 
 test('a win remembers the fewest moves used so far', () => {
-  expect(after([LEVEL, 12], [LEVEL, 10], [LEVEL, 11]).coreLevels.get('a')?.fewestMoves).toBe(10);
+  expect(after([LEVEL, 12], [LEVEL, 10], [LEVEL, 11]).coreLevels.get('a')?.fewestMovesUsed).toBe(10);
+});
+
+test('a core level is completed once it has its completion coin', () => {
+  expect(isCompleted(after([LEVEL, 12]), 'a')).toBe(true);
+  expect(isCompleted(after([LEVEL, 12]), 'b')).toBe(false);
+  expect(isCompleted(solvePublishedLevel(NO_PROGRESS, 'b'), 'b')).toBe(false);
 });
 
 test('the total counts every coin in every level', () => {
@@ -73,7 +81,7 @@ test.each<[string, Progress]>([
 test('saved progress has a version, so that a later format can be told apart', () => {
   expect(JSON.parse(formatProgress(after([LEVEL, 8])))).toEqual({
     version: 1,
-    coreLevels: { a: { coins: ['completion', 'fewest-moves'], fewestMoves: 8 } },
+    coreLevels: { a: { coins: ['completion', 'fewest-moves'], fewestMovesUsed: 8 } },
     solvedPublished: [],
   });
 });
@@ -83,8 +91,8 @@ test.each([
   ['text that is not JSON', '{'],
   ['something that is not an object', '["a"]'],
   ['null', 'null'],
-  ['no version', '{"coreLevels":{"a":{"coins":["completion"],"fewestMoves":9}}}'],
-  ['another version', '{"version":2,"coreLevels":{"a":{"coins":["completion"],"fewestMoves":9}}}'],
+  ['no version', '{"coreLevels":{"a":{"coins":["completion"],"fewestMovesUsed":9}}}'],
+  ['another version', '{"version":2,"coreLevels":{"a":{"coins":["completion"],"fewestMovesUsed":9}}}'],
   ['parts of the wrong type', '{"version":1,"coreLevels":[],"solvedPublished":"online"}'],
 ])('%s reads as no progress', (_, text) => {
   expect(readProgress(text)).toEqual(NO_PROGRESS);
@@ -94,20 +102,20 @@ test('the parts of saved progress that can be used are kept', () => {
   const saved = {
     version: 1,
     coreLevels: {
-      good: { coins: ['completion', 'shiny', 'fewest-moves', 'completion'], fewestMoves: 8 },
+      good: { coins: ['completion', 'shiny', 'fewest-moves', 'completion'], fewestMovesUsed: 8 },
       noMoves: { coins: ['completion'] },
-      badMoves: { coins: ['completion'], fewestMoves: -3 },
-      noCoins: { coins: [], fewestMoves: 8 },
-      badCoins: { coins: 'completion', fewestMoves: 8 },
+      badMoves: { coins: ['completion'], fewestMovesUsed: -3 },
+      noCoins: { coins: [], fewestMovesUsed: 8 },
+      badCoins: { coins: 'completion', fewestMovesUsed: 8 },
       nothing: null,
     },
     solvedPublished: ['online', 7, null],
   };
   const progress = readProgress(JSON.stringify(saved));
   expect([...progress.coreLevels]).toEqual([
-    ['good', { coins: new Set(['completion', 'fewest-moves']), fewestMoves: 8 }],
-    ['noMoves', { coins: new Set(['completion']), fewestMoves: undefined }],
-    ['badMoves', { coins: new Set(['completion']), fewestMoves: undefined }],
+    ['good', { coins: new Set(['completion', 'fewest-moves']), fewestMovesUsed: 8 }],
+    ['noMoves', { coins: new Set(['completion']), fewestMovesUsed: undefined }],
+    ['badMoves', { coins: new Set(['completion']), fewestMovesUsed: undefined }],
   ]);
   expect([...progress.solvedPublished]).toEqual(['online']);
 });
@@ -125,7 +133,7 @@ test('merging keeps the coins and the fewer moves of both sides', () => {
 
 test('merging keeps a move count that only one side has', () => {
   const unknown = readProgress('{"version":1,"coreLevels":{"a":{"coins":["fewest-moves"]}}}');
-  const merged = { coins: new Set(['completion', 'fewest-moves']), fewestMoves: 12 };
+  const merged = { coins: new Set(['completion', 'fewest-moves']), fewestMovesUsed: 12 };
   expect(mergeProgress(unknown, after([LEVEL, 12])).coreLevels.get('a')).toEqual(merged);
   expect(mergeProgress(after([LEVEL, 12]), unknown).coreLevels.get('a')).toEqual(merged);
 });

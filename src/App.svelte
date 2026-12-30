@@ -3,10 +3,10 @@
   import CoinIcon from './CoinIcon.svelte';
   import type { Level } from './core/level';
   import { formatError } from './core/load-level';
-  import { countCoins, mergeProgress, solvePublishedLevel, winCoreLevel } from './core/progression';
+  import { countCoins, isCompleted, mergeProgress, solvePublishedLevel, winCoreLevel, type WinCoins } from './core/progression';
   import { combineLevels, fetchLevels, keepLoaded, type LevelEntry } from './level-source';
   import LevelSelect from './LevelSelect.svelte';
-  import PlayScreen, { type WinCoins } from './PlayScreen.svelte';
+  import PlayScreen from './PlayScreen.svelte';
   import { loadProgress, saveProgress } from './progress';
 
   const CORE_LEVELS_URL = `${import.meta.env.BASE_URL}levels/`;
@@ -24,7 +24,7 @@
   /** The level on the play screen. */
   let currentLevel = $state.raw<Level>();
   let progress = $state.raw(loadProgress());
-  const coins = $derived(countCoins(progress));
+  const totalCoins = $derived(countCoins(progress));
   /** The IDs of the levels the player has completed. */
   const solved = $derived(new Set(levels.filter(isSolved).map(({ id }) => id)));
   let loading = $state(false);
@@ -72,27 +72,20 @@
     if (firstUnsolved && !currentLevel && screen === 'play') start(firstUnsolved);
   }
 
-  /** Whether a level is a core level. A published level with the same ID as one is never used. */
+  /** Whether a level is a core level. A published level mustn't have the same ID as one. */
   const isCore = ({ id }: Level) => core.some(({ result }) => result.ok && result.level.id === id);
 
   function isSolved(level: Level): boolean {
-    if (isCore(level)) return !!progress.coreLevels.get(level.id)?.coins.has('completion');
-    return progress.solvedPublished.has(level.id);
+    return isCore(level) ? isCompleted(progress, level.id) : progress.solvedPublished.has(level.id);
   }
 
   /** Saves what a win earns. Returns the level's coins, if it is a level that has them. */
   function win(level: Level, moves: number): WinCoins | undefined {
     const before = mergeProgress(progress, loadProgress()); // Another tab may have saved more since.
-    let coins: WinCoins | undefined;
-    if (isCore(level)) {
-      const won = winCoreLevel(before, level, moves);
-      progress = won.progress;
-      coins = { earned: progress.coreLevels.get(level.id)!.coins, new: won.newCoins };
-    } else {
-      progress = solvePublishedLevel(before, level.id);
-    }
+    const won = isCore(level) ? winCoreLevel(before, level, moves) : undefined;
+    progress = won ? won.progress : solvePublishedLevel(before, level.id);
     saveProgress(progress);
-    return coins;
+    return won?.coins;
   }
 
   async function retry() {
@@ -143,7 +136,7 @@
     {/if}
     <p class="total">
       <CoinIcon earned />
-      <span>{coins}<span class="visually-hidden">{coins === 1 ? ' coin' : ' coins'}</span></span>
+      <span>{totalCoins}<span class="visually-hidden">{totalCoins === 1 ? ' coin' : ' coins'}</span></span>
     </p>
   </div>
 </header>

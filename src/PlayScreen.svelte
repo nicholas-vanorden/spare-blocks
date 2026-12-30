@@ -1,20 +1,8 @@
-<script module lang="ts">
-  import type { Coin } from './core/progression';
-
-  /** The coins of a level the player has just won. */
-  export interface WinCoins {
-    /** All that the player has earned in the level, in this win or before. */
-    readonly earned: ReadonlySet<Coin>;
-    /** Those that this win earned for the first time. */
-    readonly new: ReadonlySet<Coin>;
-  }
-</script>
-
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import CoinIcon from './CoinIcon.svelte';
   import type { Level } from './core/level';
-  import { COINS } from './core/progression';
+  import { COINS, type Coin, type WinCoins } from './core/progression';
   import { initialState, move, refusalReason, type Direction, type GameEvent, type Move, type MoveResult, type RefusalReason, type State } from './core/rules';
   import type { Hint } from './core/solver';
   import { searchForHint } from './hint-search';
@@ -83,7 +71,7 @@
   /** What the player has to do for each coin. */
   const coinGoals: Record<Coin, string> = $derived({
     completion: 'Solve the level.',
-    'fewest-moves': `Solve it in ${fewestMoves} moves.`,
+    'fewest-moves': `Solve it in ${fewestMoves ?? 'fewer'} moves.`,
   });
   /** What to show once the level has ended, and what its button does. */
   const ending = $derived.by(() => {
