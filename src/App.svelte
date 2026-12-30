@@ -1,11 +1,13 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import CoinIcon from './CoinIcon.svelte';
   import type { Level } from './core/level';
   import { formatError } from './core/load-level';
+  import { countCoins, mergeProgress, solvePublishedLevel, winCoreLevel } from './core/progression';
   import { combineLevels, fetchLevels, keepLoaded, type LevelEntry } from './level-source';
   import LevelSelect from './LevelSelect.svelte';
-  import PlayScreen from './PlayScreen.svelte';
-  import { addSolved, readSolved } from './progress';
+  import PlayScreen, { type WinCoins } from './PlayScreen.svelte';
+  import { loadProgress, saveProgress } from './progress';
 
   const CORE_LEVELS_URL = `${import.meta.env.BASE_URL}levels/`;
   /** The folder with the published levels, if there is one. */
@@ -21,7 +23,10 @@
   const levels = $derived(entries.flatMap(({ result }) => (result.ok ? [result.level] : [])));
   /** The level on the play screen. */
   let currentLevel = $state.raw<Level>();
-  let solved = $state.raw(readSolved());
+  let progress = $state.raw(loadProgress());
+  const coins = $derived(countCoins(progress));
+  /** The IDs of the levels the player has completed. */
+  const solved = $derived(new Set(levels.filter(isSolved).map(({ id }) => id)));
   let loading = $state(false);
   /** Whether the last attempt to load the levels couldn't get an index. */
   let indexFailed = $state(false);
@@ -67,6 +72,29 @@
     if (firstUnsolved && !currentLevel && screen === 'play') start(firstUnsolved);
   }
 
+  /** Whether a level is a core level. A published level with the same ID as one is never used. */
+  const isCore = ({ id }: Level) => core.some(({ result }) => result.ok && result.level.id === id);
+
+  function isSolved(level: Level): boolean {
+    if (isCore(level)) return !!progress.coreLevels.get(level.id)?.coins.has('completion');
+    return progress.solvedPublished.has(level.id);
+  }
+
+  /** Saves what a win earns. Returns the level's coins, if it is a level that has them. */
+  function win(level: Level, moves: number): WinCoins | undefined {
+    const before = mergeProgress(progress, loadProgress()); // Another tab may have saved more since.
+    let coins: WinCoins | undefined;
+    if (isCore(level)) {
+      const won = winCoreLevel(before, level, moves);
+      progress = won.progress;
+      coins = { earned: progress.coreLevels.get(level.id)!.coins, new: won.newCoins };
+    } else {
+      progress = solvePublishedLevel(before, level.id);
+    }
+    saveProgress(progress);
+    return coins;
+  }
+
   async function retry() {
     if (loading) return;
     await load(restoreFocus);
@@ -107,11 +135,17 @@
 
 <header>
   <h1>Spare Blocks</h1>
-  {#if screen === 'play' && entries.length > 0}
-    <button onclick={showLevels}>Levels</button>
-  {:else if screen === 'levels' && currentLevel}
-    <button onclick={goBack}>Back</button>
-  {/if}
+  <div class="corner">
+    {#if screen === 'play' && entries.length > 0}
+      <button onclick={showLevels}>Levels</button>
+    {:else if screen === 'levels' && currentLevel}
+      <button onclick={goBack}>Back</button>
+    {/if}
+    <p class="total">
+      <CoinIcon earned />
+      <span>{coins}<span class="visually-hidden">{coins === 1 ? ' coin' : ' coins'}</span></span>
+    </p>
+  </div>
 </header>
 
 {#if nothingLoaded}
@@ -126,14 +160,14 @@
   bind:this={playScreen}
   active={screen === 'play' && !nothingLoaded}
   nextLabel={nextLevel ? 'Next level' : 'Play again'}
-  onsolved={({ id }) => (solved = addSolved(solved, id))}
+  onsolved={win}
   onnext={() => choose(nextLevel ?? levels[0]!)}
 />
 
 <style>
   header {
     display: flex;
-    gap: 8px 20px;
+    gap: 8px 12px;
     align-items: center;
     justify-content: space-between;
     min-height: 56px;
@@ -144,6 +178,21 @@
     font-size: 26px;
     font-weight: 800;
     line-height: 1.05;
+  }
+  .corner {
+    display: flex;
+    flex: none;
+    gap: 14px;
+    align-items: center;
+  }
+  .total {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin: 0;
+    font-size: 18px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
   }
   .error {
     margin: 10px 16px;
@@ -157,6 +206,9 @@
     }
     h1 {
       font-size: 22px;
+    }
+    .corner {
+      gap: 10px;
     }
   }
 </style>

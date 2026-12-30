@@ -111,7 +111,7 @@ For core levels, add `--core`, which also requires a `timeLimit` and `fewestMove
 
 It gives up on a level after searching 5,000,000 positions. Use `--limit <positions>` to change that. A much higher limit can run out of memory.
 
-The game itself searches only 200,000 positions, so that a hint doesn't take too long. A level that needs more passes the check, but players may get no hints and won't see the fewest possible moves. To see whether a level needs more, run the check with `--limit 200000`.
+The game itself searches only 200,000 positions, so that a hint doesn't take too long. A level that needs more passes the check, but players may get no hints, and only see the fewest possible moves if the level has a `fewestMoves`. To see whether a level needs more, run the check with `--limit 200000`.
 
 ## Publishing a level
 

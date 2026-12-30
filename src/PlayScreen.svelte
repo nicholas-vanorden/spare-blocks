@@ -1,6 +1,20 @@
+<script module lang="ts">
+  import type { Coin } from './core/progression';
+
+  /** The coins of a level the player has just won. */
+  export interface WinCoins {
+    /** All that the player has earned in the level, in this win or before. */
+    readonly earned: ReadonlySet<Coin>;
+    /** Those that this win earned for the first time. */
+    readonly new: ReadonlySet<Coin>;
+  }
+</script>
+
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import CoinIcon from './CoinIcon.svelte';
   import type { Level } from './core/level';
+  import { COINS } from './core/progression';
   import { initialState, move, refusalReason, type Direction, type GameEvent, type Move, type MoveResult, type RefusalReason, type State } from './core/rules';
   import type { Hint } from './core/solver';
   import { searchForHint } from './hint-search';
@@ -30,12 +44,15 @@
     swap: 'Swap to the other piece.',
   };
 
+  const COIN_NAMES: Record<Coin, string> = { completion: 'Completed', 'fewest-moves': 'Fewest moves' };
+
   interface Props {
     /** Whether this screen is showing. It keeps its place in the level while it isn't. */
     active: boolean;
     /** The label of the button that `onnext` is for. */
     nextLabel: string;
-    onsolved: (level: Level) => void;
+    /** The player has won in this many moves. Returns the level's coins, if it has any. */
+    onsolved: (level: Level, moves: number) => WinCoins | undefined;
     /** The player wants to go on after solving the level. */
     onnext: () => void;
   }
@@ -56,14 +73,25 @@
   let queue: Move[] = [];
   /** The fewest moves that solve the level, once known. */
   let fewestMoves = $state<number>();
+  /** The level's coins as of the last win, if it has any. */
+  let coins = $state.raw<WinCoins>();
   /** Stops the search for a hint or the fewest moves, if there is one. */
   let stopSearch: (() => void) | undefined;
   let swipeStart: { x: number; y: number } | undefined;
 
   const current = $derived(history[moves]);
+  /** What the player has to do for each coin. */
+  const coinGoals: Record<Coin, string> = $derived({
+    completion: 'Solve the level.',
+    'fewest-moves': `Solve it in ${fewestMoves} moves.`,
+  });
   /** What to show once the level has ended, and what its button does. */
   const ending = $derived.by(() => {
-    if (current?.status === 'won') return { text: describeWin(moves, fewestMoves), label: nextLabel, action: onnext };
+    if (current?.status === 'won') {
+      // A missing coin already says what the fewest possible moves are.
+      const compare = !coins || coins.earned.has('fewest-moves');
+      return { text: describeWin(moves, compare ? fewestMoves : undefined), coins, label: nextLabel, action: onnext };
+    }
     if (current?.status === 'out-of-blocks') return { text: 'Out of blocks.', label: 'Undo', action: undoEnding };
     if (current?.status === 'start-blocked')
       return { text: 'A loose cube is blocking the start.', label: 'Undo', action: undoEnding };
@@ -97,7 +125,7 @@
         message = 'This browser can’t show 3D graphics, so the game can’t start.';
         return;
       }
-    if (next !== level) fewestMoves = undefined;
+    if (next !== level) fewestMoves = next.fewestMoves;
     level = next;
     history = [first];
     moves = 0;
@@ -138,7 +166,7 @@
       cancelSearch();
       if (result.state.status === 'won') {
         // Before the animation, which the player can cut short.
-        onsolved(level);
+        coins = onsolved(level, history.length);
         findFewestMoves(level, history[0]!);
       }
       history = [...history, result.state];
@@ -298,8 +326,27 @@
     <!-- Always present, because screen readers only announce changes inside a live region that was already there. -->
     <div aria-live="polite">
       {#if ending}
-        <div class="panel">
-          <span>{ending.text}</span>
+        <div class={{ panel: true, 'with-coins': ending.coins }}>
+          <div class="result">
+            <span>{ending.text}</span>
+            {#if ending.coins}
+              <!-- Without the role, Safari stops treating a list with no bullets as a list. -->
+              <!-- svelte-ignore a11y_no_redundant_roles -->
+              <ul role="list">
+                {#each COINS as coin (coin)}
+                  <li>
+                    <CoinIcon earned={ending.coins.earned.has(coin)} />
+                    {#if ending.coins.earned.has(coin)}
+                      <span>{COIN_NAMES[coin]} <span class="visually-hidden">coin earned.</span></span>
+                      {#if ending.coins.new.has(coin)}<strong>New</strong>{/if}
+                    {:else}
+                      <span>{COIN_NAMES[coin]} <span class="visually-hidden">coin not earned.</span><small>{coinGoals[coin]}</small></span>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
           <button onclick={ending.action}>{ending.label}</button>
         </div>
       {/if}
@@ -349,14 +396,6 @@
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
   .blocks {
     display: flex;
     gap: 5px;
@@ -404,6 +443,37 @@
     background: var(--ink);
     color: var(--cream);
   }
+  .result {
+    display: grid;
+    gap: 8px;
+  }
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    font-size: 15px;
+  }
+  small {
+    display: block;
+    font-size: 14px;
+  }
+  strong {
+    flex: none;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--background);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 800;
+  }
   .panel button {
     flex: none;
     font-weight: 800;
@@ -439,6 +509,11 @@
   @media (max-width: 480px) {
     .info p {
       font-size: 15px;
+    }
+    .with-coins {
+      flex-direction: column;
+      align-items: stretch;
+      width: calc(100% - 32px);
     }
     .message {
       flex-basis: 100%;
