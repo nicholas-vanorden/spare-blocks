@@ -54,3 +54,19 @@ _Avoid_: Remote level, uploaded level
 **Text map**:
 A plain text drawing of a level, with one character per position, that an author converts to a level file. The game never reads it.
 _Avoid_: Draft, ASCII map
+
+**Attempt**:
+One try at a level, from its beginning until the player restarts or leaves it for another level. Undoing a move continues the same **Attempt**.
+_Avoid_: Run, session, try
+
+**Coin**:
+A permanent reward for meeting one of a level's three goals: completing it, completing it within its **Time limit**, or completing it in the **Fewest moves**. Each is earned at most once per level.
+_Avoid_: Point, star, score
+
+**Time limit**:
+The longest a player can take to complete a level and still earn the **Coin** for time. Running out doesn't end the **Attempt**.
+_Avoid_: Timer, deadline
+
+**Fewest moves**:
+The smallest number of moves that can complete a level.
+_Avoid_: Par, optimal moves, best moves
