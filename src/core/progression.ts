@@ -27,7 +27,7 @@ export interface Win {
   readonly moves: number;
   /** In whole milliseconds. */
   readonly time: number;
-  /** Whether the attempt used any hints. It then earns only the completion coin, and doesn't count as a best. */
+  /** Whether the attempt used any hints. */
   readonly hinted: boolean;
 }
 
@@ -90,12 +90,15 @@ export const makeMove = (attempt: Attempt, now: number, won: boolean): Attempt =
   change(attempt, now, { started: true, won, hint: undefined });
 
 /** Undoes a move, which gives back neither time nor hints. Undoing the winning move lets the time run again. */
-export const undoMove = (attempt: Attempt, now: number): Attempt => 
+export const undoMove = (attempt: Attempt, now: number): Attempt =>
   change(attempt, now, { won: false, hint: undefined });
 
 export const pause = (attempt: Attempt, now: number): Attempt => change(attempt, now, { paused: true });
 
 export const resume = (attempt: Attempt, now: number): Attempt => change(attempt, now, { paused: false });
+
+/** Whether the attempt has used any hints. */
+export const isHinted = ({ hintsUsed }: Attempt): boolean => hintsUsed > 0;
 
 export const hintsLeft = ({ hintsUsed }: Attempt): number => HINTS - hintsUsed;
 
@@ -106,8 +109,8 @@ export const takeHint = (attempt: Attempt, hint: Hint): Attempt =>
     : { ...attempt, hint, hintsUsed: attempt.hintsUsed + 1 };
 
 /** Whether a hint would cost the attempt its chance at a coin that the player hasn't earned in this core level. */
-export const shouldWarnBeforeHint = ({ hintsUsed }: Attempt, earned: ReadonlySet<Coin>): boolean =>
-  hintsUsed === 0 && !(earned.has('time') && earned.has('fewest-moves'));
+export const shouldWarnBeforeHint = (attempt: Attempt, earned: ReadonlySet<Coin>): boolean =>
+  !isHinted(attempt) && !(earned.has('time') && earned.has('fewest-moves'));
 
 /**
  * The seconds to show as left of a limit in seconds, after some time in milliseconds.
@@ -121,26 +124,30 @@ export const formatTime = (seconds: number): string =>
 
 export const NO_PROGRESS: Progress = { coreLevels: new Map(), solvedPublished: new Set() };
 
+/** All that a win with hints achieves. */
+const HINTED_WIN: LevelProgress = { coins: new Set(['completion']), bestTime: undefined, fewestMovesUsed: undefined };
+
 /** Adds what a win in a core level earns. Nothing earned before is ever lost. */
 export function winCoreLevel(
   before: Progress,
   level: Pick<Level, 'id' | 'timeLimit' | 'fewestMoves'>,
-  { moves, time, hinted }: Win,
+  win: Win,
 ): CoreWin {
-  const coins = new Set<Coin>(['completion']);
-  if (!hinted && level.timeLimit !== undefined && time <= level.timeLimit * 1000) coins.add('time');
-  if (!hinted && level.fewestMoves !== undefined && moves <= level.fewestMoves) coins.add('fewest-moves');
-  const thisWin: LevelProgress = {
-    coins,
-    bestTime: hinted ? undefined : time,
-    fewestMovesUsed: hinted ? undefined : moves,
-  };
+  const thisWin = win.hinted ? HINTED_WIN : achieveUnaided(level, win);
   const earlier = before.coreLevels.get(level.id);
   const merged = earlier ? mergeLevel(earlier, thisWin) : thisWin;
   return {
     progress: { ...before, coreLevels: new Map(before.coreLevels).set(level.id, merged) },
-    coins: { earned: merged.coins, new: new Set([...coins].filter((coin) => !earlier?.coins.has(coin))) },
+    coins: { earned: merged.coins, new: new Set([...thisWin.coins].filter((coin) => !earlier?.coins.has(coin))) },
   };
+}
+
+/** What a win without hints achieves. */
+function achieveUnaided(level: Pick<Level, 'timeLimit' | 'fewestMoves'>, { moves, time }: Win): LevelProgress {
+  const coins = new Set<Coin>(['completion']);
+  if (level.timeLimit !== undefined && time <= level.timeLimit * 1000) coins.add('time');
+  if (level.fewestMoves !== undefined && moves <= level.fewestMoves) coins.add('fewest-moves');
+  return { coins, bestTime: time, fewestMovesUsed: moves };
 }
 
 export const solvePublishedLevel = (before: Progress, id: string): Progress => ({

@@ -6,6 +6,7 @@
     COINS,
     formatTime,
     hintsLeft,
+    isHinted,
     isTimeRunning,
     makeMove,
     NEW_ATTEMPT,
@@ -102,7 +103,7 @@
   /** What the player has to do for each coin. */
   const coinGoals: Record<Coin, string> = $derived.by(() => {
     // Otherwise it isn't clear why an attempt that met the goal didn't earn the coin.
-    const unaided = attempt.hintsUsed > 0 ? ' without hints' : '';
+    const unaided = isHinted(attempt) ? ' without hints' : '';
     return {
       completion: 'Solve the level.',
       time: timeLimit === undefined ? '' : `Solve it within ${formatTime(timeLimit)}${unaided}.`,
@@ -215,7 +216,7 @@
       attempt = makeMove(attempt, now(), won);
       if (won) {
         // Before the animation, which the player can cut short.
-        coins = onsolved(level, { moves: history.length, time: timeUsed(attempt, now()), hinted: attempt.hintsUsed > 0 });
+        coins = onsolved(level, { moves: history.length, time: timeUsed(attempt, now()), hinted: isHinted(attempt) });
         findFewestMoves(level, history[0]!);
       }
       history = [...history, result.state];
