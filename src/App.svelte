@@ -3,7 +3,7 @@
   import CoinIcon from './CoinIcon.svelte';
   import type { Level } from './core/level';
   import { formatError } from './core/load-level';
-  import { countCoins, isCompleted, mergeProgress, solvePublishedLevel, winCoreLevel, type Win, type WinCoins } from './core/progression';
+  import { coinsEarned, countCoins, isCompleted, mergeProgress, solvePublishedLevel, winCoreLevel, type Win, type WinCoins } from './core/progression';
   import { combineLevels, fetchLevels, keepLoaded, type LevelEntry } from './level-source';
   import LevelSelect from './LevelSelect.svelte';
   import PlayScreen from './PlayScreen.svelte';
@@ -152,7 +152,7 @@
 <PlayScreen
   bind:this={playScreen}
   active={screen === 'play' && !nothingLoaded}
-  hasCoins={!!currentLevel && isCore(currentLevel)}
+  earned={currentLevel && isCore(currentLevel) ? coinsEarned(progress, currentLevel.id) : undefined}
   nextLabel={nextLevel ? 'Next level' : 'Play again'}
   onsolved={win}
   onnext={() => choose(nextLevel ?? levels[0]!)}

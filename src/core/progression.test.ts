@@ -1,8 +1,10 @@
 import { expect, test } from 'vitest';
 import {
+  coinsEarned,
   countCoins,
   formatProgress,
   formatTime,
+  hintsLeft,
   isCompleted,
   makeMove,
   mergeProgress,
@@ -12,12 +14,16 @@ import {
   readProgress,
   resume,
   secondsLeft,
+  shouldWarnBeforeHint,
   solvePublishedLevel,
+  takeHint,
   timeUsed,
   undoMove,
   winCoreLevel,
+  type Coin,
   type Progress,
 } from './progression.ts';
+import type { Hint } from './solver.ts';
 
 const LEVEL = { id: 'a', timeLimit: 30, fewestMoves: 8 };
 /** A time, in milliseconds, that is over the limit of every level here. */
@@ -25,18 +31,18 @@ const SLOW = 99_000;
 
 /** The progress after winning levels, each in some number of moves and some time. */
 const after = (...wins: [level: { id: string; timeLimit?: number; fewestMoves?: number }, moves: number, time?: number][]): Progress =>
-  wins.reduce((progress, [level, moves, time = SLOW]) => winCoreLevel(progress, level, { moves, time }).progress, NO_PROGRESS);
+  wins.reduce((progress, [level, moves, time = SLOW]) => winCoreLevel(progress, level, { moves, time, hinted: false }).progress, NO_PROGRESS);
 
 const coins = (progress: Progress, id: string) => [...(progress.coreLevels.get(id)?.coins ?? [])];
 
 test('completing a level earns its completion coin', () => {
-  const { progress, coins: won } = winCoreLevel(NO_PROGRESS, LEVEL, { moves: 9, time: SLOW });
+  const { progress, coins: won } = winCoreLevel(NO_PROGRESS, LEVEL, { moves: 9, time: SLOW, hinted: false });
   expect(coins(progress, 'a')).toEqual(['completion']);
   expect([...won.new]).toEqual(['completion']);
 });
 
 test('completing a level in the fewest moves earns that coin too', () => {
-  const { progress, coins: won } = winCoreLevel(NO_PROGRESS, LEVEL, { moves: 8, time: SLOW });
+  const { progress, coins: won } = winCoreLevel(NO_PROGRESS, LEVEL, { moves: 8, time: SLOW, hinted: false });
   expect(coins(progress, 'a')).toEqual(['completion', 'fewest-moves']);
   expect([...won.new]).toEqual(['completion', 'fewest-moves']);
 });
@@ -46,7 +52,7 @@ test.each([
   ['in exactly', 30_000, true],
   ['just over', 30_001, false],
 ])('completing a level %s its time limit', (_, time, earned) => {
-  const { progress, coins: won } = winCoreLevel(NO_PROGRESS, LEVEL, { moves: 9, time });
+  const { progress, coins: won } = winCoreLevel(NO_PROGRESS, LEVEL, { moves: 9, time, hinted: false });
   expect(coins(progress, 'a')).toEqual(earned ? ['completion', 'time'] : ['completion']);
   expect(won.new.has('time')).toBe(earned);
 });
@@ -62,14 +68,14 @@ test('coins earned in different wins add up', () => {
 });
 
 test('a later win can add the coin that is missing', () => {
-  const { progress, coins: won } = winCoreLevel(after([LEVEL, 12]), LEVEL, { moves: 8, time: SLOW });
+  const { progress, coins: won } = winCoreLevel(after([LEVEL, 12]), LEVEL, { moves: 8, time: SLOW, hinted: false });
   expect(coins(progress, 'a')).toEqual(['completion', 'fewest-moves']);
   expect([...won.new]).toEqual(['fewest-moves']);
   expect([...won.earned]).toEqual(['completion', 'fewest-moves']);
 });
 
 test('a worse win later loses nothing', () => {
-  const { progress, coins: won } = winCoreLevel(after([LEVEL, 8]), LEVEL, { moves: 20, time: SLOW });
+  const { progress, coins: won } = winCoreLevel(after([LEVEL, 8]), LEVEL, { moves: 20, time: SLOW, hinted: false });
   expect(progress).toEqual(after([LEVEL, 8]));
   expect([...won.new]).toEqual([]);
 });
@@ -80,6 +86,22 @@ test('a coin is kept when the level changes so that fewer moves are possible', (
 
 test('a win remembers the fewest moves used so far', () => {
   expect(after([LEVEL, 12], [LEVEL, 10], [LEVEL, 11]).coreLevels.get('a')?.fewestMovesUsed).toBe(10);
+});
+
+test('a win with a hint earns only the completion coin, and no bests', () => {
+  const { progress, coins: won } = winCoreLevel(NO_PROGRESS, LEVEL, { moves: 8, time: 20_000, hinted: true });
+  expect(progress.coreLevels.get('a')).toEqual({ coins: new Set(['completion']), bestTime: undefined, fewestMovesUsed: undefined });
+  expect([...won.new]).toEqual(['completion']);
+});
+
+test('a win with a hint changes nothing earned or saved before', () => {
+  const before = after([LEVEL, 12, 40_000]);
+  expect(winCoreLevel(before, LEVEL, { moves: 8, time: 20_000, hinted: true }).progress).toEqual(before);
+});
+
+test('the coins earned in a level are known, even if there are none', () => {
+  expect(coinsEarned(after([LEVEL, 8]), 'a')).toEqual(new Set(['completion', 'fewest-moves']));
+  expect(coinsEarned(after([LEVEL, 8]), 'b')).toEqual(new Set());
 });
 
 test('a win remembers the best time so far', () => {
@@ -256,4 +278,54 @@ test.each([
   [125, '2:05'],
 ])('%i seconds are shown as %s', (seconds, text) => {
   expect(formatTime(seconds)).toBe(text);
+});
+
+const MOVE_HINT: Hint = { type: 'move', move: 'R', movesLeft: 3 };
+
+test.each<[string, Hint, number]>([
+  ['a move', MOVE_HINT, 4],
+  ['a number of moves to undo', { type: 'undo', moves: 2, exact: true }, 4],
+  ['that the level can’t be solved', { type: 'unsolvable' }, 4],
+  ['no hint available', { type: 'unknown' }, 5],
+])('after the answer is %s', (_, hint, left) => {
+  expect(hintsLeft(takeHint(NEW_ATTEMPT, hint))).toBe(left);
+});
+
+test('asking again without having moved doesn’t use up a hint', () => {
+  const attempt = takeHint(NEW_ATTEMPT, MOVE_HINT);
+  expect(attempt.hint).toEqual(MOVE_HINT);
+  expect(hintsLeft(takeHint(attempt, MOVE_HINT))).toBe(4);
+});
+
+test('a hint is only for the position it was given in', () => {
+  const hinted = takeHint(NEW_ATTEMPT, MOVE_HINT);
+  expect(makeMove(hinted, 1_000, false).hint).toBeUndefined();
+  expect(undoMove(hinted, 1_000).hint).toBeUndefined();
+  expect(pause(hinted, 1_000).hint).toEqual(MOVE_HINT);
+});
+
+test('a hint after each move uses up all five, and undoing gives none back', () => {
+  let attempt = NEW_ATTEMPT;
+  for (const left of [4, 3, 2, 1, 0]) {
+    attempt = makeMove(takeHint(attempt, MOVE_HINT), 1_000, false);
+    expect(hintsLeft(attempt)).toBe(left);
+  }
+  expect(hintsLeft(undoMove(attempt, 2_000))).toBe(0);
+  expect(hintsLeft(takeHint(attempt, MOVE_HINT))).toBe(0);
+});
+
+test.each<[string, Coin[], boolean]>([
+  ['no coins', [], true],
+  ['only the completion coin', ['completion'], true],
+  ['no coin for time', ['completion', 'fewest-moves'], true],
+  ['no coin for the fewest moves', ['completion', 'time'], true],
+  ['every coin', ['completion', 'time', 'fewest-moves'], false],
+])('with %s, whether the first hint needs a warning', (_, earned, warn) => {
+  expect(shouldWarnBeforeHint(NEW_ATTEMPT, new Set(earned))).toBe(warn);
+});
+
+test('only the first hint of an attempt needs a warning', () => {
+  const none = new Set<Coin>();
+  expect(shouldWarnBeforeHint(takeHint(NEW_ATTEMPT, { type: 'unknown' }), none)).toBe(true);
+  expect(shouldWarnBeforeHint(undoMove(makeMove(takeHint(NEW_ATTEMPT, MOVE_HINT), 1_000, false), 2_000), none)).toBe(false);
 });

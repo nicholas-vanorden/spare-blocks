@@ -38,8 +38,12 @@ button {
   cursor: pointer;
   touch-action: manipulation;
 }
-button:hover {
+button:hover:enabled {
   background: #fff;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 button:focus-visible {
   outline: 3px solid var(--ink);
