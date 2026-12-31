@@ -1,8 +1,22 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import CoinIcon from './CoinIcon.svelte';
   import type { Level } from './core/level';
-  import { COINS, type Coin, type WinCoins } from './core/progression';
+  import {
+    COINS,
+    formatTime,
+    isTimeRunning,
+    makeMove,
+    NEW_ATTEMPT,
+    pause,
+    resume,
+    secondsLeft,
+    timeUsed,
+    undoMove,
+    type Coin,
+    type Win,
+    type WinCoins,
+  } from './core/progression';
   import { initialState, move, refusalReason, type Direction, type GameEvent, type Move, type MoveResult, type RefusalReason, type State } from './core/rules';
   import type { Hint } from './core/solver';
   import { searchForHint } from './hint-search';
@@ -14,6 +28,8 @@
   const MAX_QUEUED = 2;
   /** The shortest swipe that rolls the block, in pixels. */
   const MIN_SWIPE = 24;
+  /** How often to update the time left, in milliseconds. Often enough that every second shows for about as long. */
+  const TIME_UPDATE = 100;
   const HELP = 'Arrow keys or swipe to roll.';
   const SEARCHING = 'Looking for a hint…';
   const REFUSALS: Partial<Record<RefusalReason, string>> = {
@@ -32,19 +48,21 @@
     swap: 'Swap to the other piece.',
   };
 
-  const COIN_NAMES: Record<Coin, string> = { completion: 'Completed', 'fewest-moves': 'Fewest moves' };
+  const COIN_NAMES: Record<Coin, string> = { completion: 'Completed', time: 'In time', 'fewest-moves': 'Fewest moves' };
 
   interface Props {
     /** Whether this screen is showing. It keeps its place in the level while it isn't. */
     active: boolean;
+    /** Whether the level can earn coins. Only then is there a countdown. */
+    hasCoins: boolean;
     /** The label of the button that `onnext` is for. */
     nextLabel: string;
-    /** The player has won in this many moves. Returns the level's coins, if it has any. */
-    onsolved: (level: Level, moves: number) => WinCoins | undefined;
+    /** The player has won. Returns the level's coins, if it has any. */
+    onsolved: (level: Level, how: Win) => WinCoins | undefined;
     /** The player wants to go on after solving the level. */
     onnext: () => void;
   }
-  const { active, nextLabel, onsolved, onnext }: Props = $props();
+  const { active, hasCoins, nextLabel, onsolved, onnext }: Props = $props();
 
   let canvas: HTMLCanvasElement;
   let levelName = $state<HTMLElement>();
@@ -61,6 +79,11 @@
   let queue: Move[] = [];
   /** The fewest moves that solve the level, once known. */
   let fewestMoves = $state<number>();
+  let attempt = $state.raw(NEW_ATTEMPT);
+  /** Whether the browser tab is showing. */
+  let tabVisible = $state(!document.hidden);
+  /** The seconds left to earn the coin for time. */
+  let timeLeft = $state<number>();
   /** The level's coins as of the last win, if it has any. */
   let coins = $state.raw<WinCoins>();
   /** Stops the search for a hint or the fewest moves, if there is one. */
@@ -68,9 +91,11 @@
   let swipeStart: { x: number; y: number } | undefined;
 
   const current = $derived(history[moves]);
+  const timeLimit = $derived(hasCoins ? level?.timeLimit : undefined);
   /** What the player has to do for each coin. */
   const coinGoals: Record<Coin, string> = $derived({
     completion: 'Solve the level.',
+    time: timeLimit === undefined ? '' : `Solve it within ${formatTime(timeLimit)}.`,
     'fewest-moves': `Solve it in ${fewestMoves ?? 'fewer'} moves.`,
   });
   /** What to show once the level has ended, and what its button does. */
@@ -92,6 +117,22 @@
     if (!canSwap && swapButton && swapButton === document.activeElement) messageLine.focus();
   });
 
+  // Time only counts while the player can see the board.
+  $effect(() => {
+    const change = active && tabVisible ? resume : pause;
+    untrack(() => (attempt = change(attempt, now())));
+  });
+
+  $effect.pre(() => {
+    if (timeLimit === undefined) return;
+    const limit = timeLimit;
+    const update = () => (timeLeft = secondsLeft(limit, timeUsed(attempt, now())));
+    update();
+    if (!isTimeRunning(attempt)) return;
+    const timer = setInterval(update, TIME_UPDATE);
+    return () => clearInterval(timer);
+  });
+
   onMount(() => {
     const resized = new ResizeObserver(() => view?.fit());
     resized.observe(canvas);
@@ -100,6 +141,9 @@
       cancelSearch();
     };
   });
+
+  /** The current time on a clock that never jumps, in whole milliseconds. */
+  const now = () => Math.round(performance.now());
 
   /** Shows a level from its beginning. */
   export function start(next: Level) {
@@ -116,6 +160,7 @@
     if (next !== level) fewestMoves = next.fewestMoves;
     level = next;
     history = [first];
+    attempt = NEW_ATTEMPT;
     moves = 0;
     message = HELP;
     view.show(first);
@@ -152,9 +197,11 @@
     animating = true;
     if (result) {
       cancelSearch();
-      if (result.state.status === 'won') {
+      const won = result.state.status === 'won';
+      attempt = makeMove(attempt, now(), won);
+      if (won) {
         // Before the animation, which the player can cut short.
-        coins = onsolved(level, history.length);
+        coins = onsolved(level, { moves: history.length, time: timeUsed(attempt, now()) });
         findFewestMoves(level, history[0]!);
       }
       history = [...history, result.state];
@@ -180,6 +227,7 @@
     if (history.length < 2) return;
     leavePosition();
     history = history.slice(0, -1);
+    attempt = undoMove(attempt, now());
     moves = history.length - 1;
     message = HELP;
     view?.show(history[moves]!);
@@ -275,6 +323,7 @@
 </script>
 
 <svelte:window {onkeydown} />
+<svelte:document onvisibilitychange={() => (tabVisible = !document.hidden)} />
 
 <div class="screen" hidden={!active}>
   {#if level && current}
@@ -283,16 +332,22 @@
         <h2 bind:this={levelName} tabindex="-1">{level.name}</h2>
         <p>{level.tip}</p>
       </div>
-      <div class="counts" aria-live="polite">
-        <span class="visually-hidden">{current.blocksLeft} of {level.blocks} blocks left</span>
-        <div class="blocks" aria-hidden="true">
-          {#if level.blocks <= MAX_PICTURED_BLOCKS}
-            {#each { length: level.blocks }, i}<i class={{ used: i >= current.blocksLeft }}></i>{/each}
-          {:else}
-            {current.blocksLeft} / {level.blocks}
-          {/if}
+      <div class="counts">
+        <div aria-live="polite">
+          <span class="visually-hidden">{current.blocksLeft} of {level.blocks} blocks left</span>
+          <div class="blocks" aria-hidden="true">
+            {#if level.blocks <= MAX_PICTURED_BLOCKS}
+              {#each { length: level.blocks }, i}<i class={{ used: i >= current.blocksLeft }}></i>{/each}
+            {:else}
+              {current.blocksLeft} / {level.blocks}
+            {/if}
+          </div>
+          <span>{moves} {moves === 1 ? 'move' : 'moves'}</span>
         </div>
-        <span>{moves} {moves === 1 ? 'move' : 'moves'}</span>
+        {#if timeLimit !== undefined}
+          <!-- Outside the live region, so that screen readers only read it when the player goes to it. -->
+          <div role="timer">{formatTime(timeLeft ?? timeLimit)} left</div>
+        {/if}
       </div>
     </div>
   {/if}

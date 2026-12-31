@@ -2,44 +2,74 @@ import { expect, test } from 'vitest';
 import {
   countCoins,
   formatProgress,
+  formatTime,
   isCompleted,
+  makeMove,
   mergeProgress,
+  NEW_ATTEMPT,
   NO_PROGRESS,
+  pause,
   readProgress,
+  resume,
+  secondsLeft,
   solvePublishedLevel,
+  timeUsed,
+  undoMove,
   winCoreLevel,
   type Progress,
 } from './progression.ts';
 
-const LEVEL = { id: 'a', fewestMoves: 8 };
+const LEVEL = { id: 'a', timeLimit: 30, fewestMoves: 8 };
+/** A time, in milliseconds, that is over the limit of every level here. */
+const SLOW = 99_000;
 
-/** The progress after winning levels, each in some number of moves. */
-const after = (...wins: [level: { id: string; fewestMoves?: number }, moves: number][]): Progress =>
-  wins.reduce((progress, [level, moves]) => winCoreLevel(progress, level, moves).progress, NO_PROGRESS);
+/** The progress after winning levels, each in some number of moves and some time. */
+const after = (...wins: [level: { id: string; timeLimit?: number; fewestMoves?: number }, moves: number, time?: number][]): Progress =>
+  wins.reduce((progress, [level, moves, time = SLOW]) => winCoreLevel(progress, level, { moves, time }).progress, NO_PROGRESS);
 
 const coins = (progress: Progress, id: string) => [...(progress.coreLevels.get(id)?.coins ?? [])];
 
 test('completing a level earns its completion coin', () => {
-  const { progress, coins: won } = winCoreLevel(NO_PROGRESS, LEVEL, 9);
+  const { progress, coins: won } = winCoreLevel(NO_PROGRESS, LEVEL, { moves: 9, time: SLOW });
   expect(coins(progress, 'a')).toEqual(['completion']);
   expect([...won.new]).toEqual(['completion']);
 });
 
-test('completing a level in the fewest moves earns both coins at once', () => {
-  const { progress, coins: won } = winCoreLevel(NO_PROGRESS, LEVEL, 8);
+test('completing a level in the fewest moves earns that coin too', () => {
+  const { progress, coins: won } = winCoreLevel(NO_PROGRESS, LEVEL, { moves: 8, time: SLOW });
   expect(coins(progress, 'a')).toEqual(['completion', 'fewest-moves']);
   expect([...won.new]).toEqual(['completion', 'fewest-moves']);
 });
 
+test.each([
+  ['well within', 12_345, true],
+  ['in exactly', 30_000, true],
+  ['just over', 30_001, false],
+])('completing a level %s its time limit', (_, time, earned) => {
+  const { progress, coins: won } = winCoreLevel(NO_PROGRESS, LEVEL, { moves: 9, time });
+  expect(coins(progress, 'a')).toEqual(earned ? ['completion', 'time'] : ['completion']);
+  expect(won.new.has('time')).toBe(earned);
+});
+
+test('one win can earn all three coins', () => {
+  expect(coins(after([LEVEL, 8, 20_000]), 'a')).toEqual(['completion', 'time', 'fewest-moves']);
+});
+
+test('coins earned in different wins add up', () => {
+  const progress = after([LEVEL, 12, 20_000], [LEVEL, 8, 40_000]);
+  expect(coins(progress, 'a').sort()).toEqual(['completion', 'fewest-moves', 'time']);
+  expect(countCoins(progress)).toBe(3);
+});
+
 test('a later win can add the coin that is missing', () => {
-  const { progress, coins: won } = winCoreLevel(after([LEVEL, 12]), LEVEL, 8);
+  const { progress, coins: won } = winCoreLevel(after([LEVEL, 12]), LEVEL, { moves: 8, time: SLOW });
   expect(coins(progress, 'a')).toEqual(['completion', 'fewest-moves']);
   expect([...won.new]).toEqual(['fewest-moves']);
   expect([...won.earned]).toEqual(['completion', 'fewest-moves']);
 });
 
 test('a worse win later loses nothing', () => {
-  const { progress, coins: won } = winCoreLevel(after([LEVEL, 8]), LEVEL, 20);
+  const { progress, coins: won } = winCoreLevel(after([LEVEL, 8]), LEVEL, { moves: 20, time: SLOW });
   expect(progress).toEqual(after([LEVEL, 8]));
   expect([...won.new]).toEqual([]);
 });
@@ -50,6 +80,10 @@ test('a coin is kept when the level changes so that fewer moves are possible', (
 
 test('a win remembers the fewest moves used so far', () => {
   expect(after([LEVEL, 12], [LEVEL, 10], [LEVEL, 11]).coreLevels.get('a')?.fewestMovesUsed).toBe(10);
+});
+
+test('a win remembers the best time so far', () => {
+  expect(after([LEVEL, 8, 45_000], [LEVEL, 9, 31_000], [LEVEL, 8, 38_000]).coreLevels.get('a')?.bestTime).toBe(31_000);
 });
 
 test('a core level is completed once it has its completion coin', () => {
@@ -72,16 +106,16 @@ test('a published level is remembered as solved, and earns no coins', () => {
 
 test.each<[string, Progress]>([
   ['no progress', NO_PROGRESS],
-  ['progress in both kinds of level', solvePublishedLevel(after([LEVEL, 8], [{ id: 'b', fewestMoves: 5 }, 7]), 'online')],
+  ['progress in both kinds of level', solvePublishedLevel(after([LEVEL, 8, 20_000], [{ id: 'b', fewestMoves: 5 }, 7]), 'online')],
   ['a level with an unusual ID', solvePublishedLevel(after([{ id: '__proto__', fewestMoves: 8 }, 8]), '__proto__')],
 ])('%s is the same after saving and reading it', (_, progress) => {
   expect(readProgress(formatProgress(progress))).toEqual(progress);
 });
 
 test('saved progress has a version, so that a later format can be told apart', () => {
-  expect(JSON.parse(formatProgress(after([LEVEL, 8])))).toEqual({
+  expect(JSON.parse(formatProgress(after([LEVEL, 8, 20_000])))).toEqual({
     version: 1,
-    coreLevels: { a: { coins: ['completion', 'fewest-moves'], fewestMovesUsed: 8 } },
+    coreLevels: { a: { coins: ['completion', 'time', 'fewest-moves'], bestTime: 20_000, fewestMovesUsed: 8 } },
     solvedPublished: [],
   });
 });
@@ -102,9 +136,10 @@ test('the parts of saved progress that can be used are kept', () => {
   const saved = {
     version: 1,
     coreLevels: {
-      good: { coins: ['completion', 'shiny', 'fewest-moves', 'completion'], fewestMovesUsed: 8 },
-      noMoves: { coins: ['completion'] },
-      badMoves: { coins: ['completion'], fewestMovesUsed: -3 },
+      good: { coins: ['completion', 'shiny', 'time', 'completion'], bestTime: 0, fewestMovesUsed: 8 },
+      noBests: { coins: ['completion'] },
+      badBests: { coins: ['completion'], bestTime: -1, fewestMovesUsed: -3 },
+      wrongTypes: { coins: ['completion'], bestTime: '20', fewestMovesUsed: [8] },
       noCoins: { coins: [], fewestMovesUsed: 8 },
       badCoins: { coins: 'completion', fewestMovesUsed: 8 },
       nothing: null,
@@ -113,9 +148,10 @@ test('the parts of saved progress that can be used are kept', () => {
   };
   const progress = readProgress(JSON.stringify(saved));
   expect([...progress.coreLevels]).toEqual([
-    ['good', { coins: new Set(['completion', 'fewest-moves']), fewestMovesUsed: 8 }],
-    ['noMoves', { coins: new Set(['completion']), fewestMovesUsed: undefined }],
-    ['badMoves', { coins: new Set(['completion']), fewestMovesUsed: undefined }],
+    ['good', { coins: new Set(['completion', 'time']), bestTime: 0, fewestMovesUsed: 8 }],
+    ['noBests', { coins: new Set(['completion']), bestTime: undefined, fewestMovesUsed: undefined }],
+    ['badBests', { coins: new Set(['completion']), bestTime: undefined, fewestMovesUsed: undefined }],
+    ['wrongTypes', { coins: new Set(['completion']), bestTime: undefined, fewestMovesUsed: undefined }],
   ]);
   expect([...progress.solvedPublished]).toEqual(['online']);
 });
@@ -131,9 +167,93 @@ test('merging keeps the coins and the fewer moves of both sides', () => {
   expect(mergeProgress(other, one)).toEqual(both);
 });
 
-test('merging keeps a move count that only one side has', () => {
+test('merging keeps the better time and the fewer moves, even from different sides', () => {
+  const quick = after([LEVEL, 12, 20_000]);
+  const short = after([LEVEL, 8, 40_000]);
+  const best = { coins: new Set(['completion', 'time', 'fewest-moves']), bestTime: 20_000, fewestMovesUsed: 8 };
+  expect(mergeProgress(quick, short).coreLevels.get('a')).toEqual(best);
+  expect(mergeProgress(short, quick).coreLevels.get('a')).toEqual(best);
+});
+
+test('merging keeps a best time and a move count that only one side has', () => {
   const unknown = readProgress('{"version":1,"coreLevels":{"a":{"coins":["fewest-moves"]}}}');
-  const merged = { coins: new Set(['completion', 'fewest-moves']), fewestMovesUsed: 12 };
+  const merged = { coins: new Set(['completion', 'fewest-moves']), bestTime: SLOW, fewestMovesUsed: 12 };
   expect(mergeProgress(unknown, after([LEVEL, 12])).coreLevels.get('a')).toEqual(merged);
   expect(mergeProgress(after([LEVEL, 12]), unknown).coreLevels.get('a')).toEqual(merged);
+});
+
+test('the time starts with the first move', () => {
+  expect(timeUsed(NEW_ATTEMPT, 5_000)).toBe(0);
+  const attempt = makeMove(NEW_ATTEMPT, 5_000, false);
+  expect(timeUsed(attempt, 5_000)).toBe(0);
+  expect(timeUsed(attempt, 7_500)).toBe(2_500);
+});
+
+test('later moves don’t restart the time', () => {
+  const attempt = makeMove(makeMove(NEW_ATTEMPT, 1_000, false), 4_000, false);
+  expect(timeUsed(attempt, 6_000)).toBe(5_000);
+});
+
+test('the time stops with the winning move', () => {
+  const attempt = makeMove(makeMove(NEW_ATTEMPT, 1_000, false), 4_000, true);
+  expect(timeUsed(attempt, 60_000)).toBe(3_000);
+});
+
+test('undoing gives back no time', () => {
+  const attempt = undoMove(makeMove(NEW_ATTEMPT, 1_000, false), 3_000);
+  expect(timeUsed(attempt, 6_000)).toBe(5_000);
+});
+
+test('undoing a win resumes the time from where it stopped', () => {
+  const won = makeMove(makeMove(NEW_ATTEMPT, 1_000, false), 4_000, true);
+  const attempt = undoMove(won, 50_000);
+  expect(timeUsed(attempt, 50_000)).toBe(3_000);
+  expect(timeUsed(makeMove(attempt, 52_000, true), 90_000)).toBe(5_000);
+});
+
+test('no time passes during a pause', () => {
+  const paused = pause(makeMove(NEW_ATTEMPT, 1_000, false), 3_000);
+  expect(timeUsed(paused, 40_000)).toBe(2_000);
+  expect(timeUsed(resume(paused, 40_000), 41_000)).toBe(3_000);
+});
+
+test('pausing or resuming twice makes no difference', () => {
+  const paused = pause(pause(makeMove(NEW_ATTEMPT, 1_000, false), 3_000), 8_000);
+  expect(timeUsed(resume(resume(paused, 10_000), 11_000), 12_000)).toBe(4_000);
+});
+
+test('a pause before the first move doesn’t start the time', () => {
+  const attempt = resume(pause(NEW_ATTEMPT, 1_000), 2_000);
+  expect(timeUsed(attempt, 9_000)).toBe(0);
+});
+
+test('a pause after a win doesn’t resume the time', () => {
+  const won = makeMove(makeMove(NEW_ATTEMPT, 1_000, false), 4_000, true);
+  expect(timeUsed(resume(pause(won, 5_000), 6_000), 9_000)).toBe(3_000);
+});
+
+test('a move that was still waiting when the pause began doesn’t end the pause', () => {
+  const attempt = makeMove(pause(NEW_ATTEMPT, 1_000), 1_200, false);
+  expect(timeUsed(attempt, 9_000)).toBe(0);
+  expect(timeUsed(resume(attempt, 9_000), 9_500)).toBe(500);
+});
+
+test.each([
+  [0, 30],
+  [1, 30],
+  [1_000, 29],
+  [29_999, 1],
+  [30_000, 0],
+  [95_000, 0],
+])('after %i ms of a 30 second limit, %i seconds are left', (time, seconds) => {
+  expect(secondsLeft(30, time)).toBe(seconds);
+});
+
+test.each([
+  [0, '0:00'],
+  [9, '0:09'],
+  [60, '1:00'],
+  [125, '2:05'],
+])('%i seconds are shown as %s', (seconds, text) => {
+  expect(formatTime(seconds)).toBe(text);
 });

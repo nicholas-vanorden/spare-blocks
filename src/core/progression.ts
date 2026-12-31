@@ -1,13 +1,15 @@
-// What players achieve: the coins they earn in core levels, and the published levels they solve.
+// What players achieve: the coins they earn in core levels, the time their attempts take, and the published levels they solve.
 import type { Level } from './level.ts';
 
 /** The coins a core level has, in the order they are shown. */
-export const COINS = ['completion', 'fewest-moves'] as const;
+export const COINS = ['completion', 'time', 'fewest-moves'] as const;
 export type Coin = (typeof COINS)[number];
 
 /** What a player has achieved in a core level they have completed. */
 export interface LevelProgress {
   readonly coins: ReadonlySet<Coin>;
+  /** The shortest time the player has completed it in, in whole milliseconds, if known. */
+  readonly bestTime: number | undefined;
   /** The fewest moves the player has completed it in, if known. */
   readonly fewestMovesUsed: number | undefined;
 }
@@ -17,6 +19,13 @@ export interface Progress {
   readonly coreLevels: ReadonlyMap<string, LevelProgress>;
   /** The IDs of the published levels solved. They have no coins. */
   readonly solvedPublished: ReadonlySet<string>;
+}
+
+/** How the player completed a level. */
+export interface Win {
+  readonly moves: number;
+  /** In whole milliseconds. */
+  readonly time: number;
 }
 
 /** The coins of a core level that the player has just won. */
@@ -32,15 +41,67 @@ export interface CoreWin {
   readonly coins: WinCoins;
 }
 
+/** One try at a level. It keeps the time, but doesn't read a clock: every change says when it happens, in milliseconds. */
+export interface Attempt {
+  /** Whether the first move has been made. */
+  readonly started: boolean;
+  readonly won: boolean;
+  readonly paused: boolean;
+  /** The time used up to `changedAt`, in milliseconds. */
+  readonly timeBefore: number;
+  /** When the attempt last changed. */
+  readonly changedAt: number;
+}
+
+export const NEW_ATTEMPT: Attempt = { started: false, won: false, paused: false, timeBefore: 0, changedAt: 0 };
+
+/** Whether time is passing: from the first move until the winning one, except during a pause. */
+export const isTimeRunning = ({ started, won, paused }: Attempt): boolean => started && !won && !paused;
+
+/** The time the player has used, in milliseconds. */
+export const timeUsed = (attempt: Attempt, now: number): number =>
+  attempt.timeBefore + (isTimeRunning(attempt) ? now - attempt.changedAt : 0);
+
+const change = (attempt: Attempt, now: number, changes: Partial<Attempt>): Attempt => ({
+  ...attempt,
+  timeBefore: timeUsed(attempt, now),
+  changedAt: now,
+  ...changes,
+});
+
+export const makeMove = (attempt: Attempt, now: number, won: boolean): Attempt => change(attempt, now, { started: true, won });
+
+/** Undoes a move, which gives back no time. Undoing the winning move lets the time run again. */
+export const undoMove = (attempt: Attempt, now: number): Attempt => change(attempt, now, { won: false });
+
+export const pause = (attempt: Attempt, now: number): Attempt => change(attempt, now, { paused: true });
+
+export const resume = (attempt: Attempt, now: number): Attempt => change(attempt, now, { paused: false });
+
+/**
+ * The seconds to show as left of a limit in seconds, after some time in milliseconds.
+ * It is 0 only once the whole limit is used.
+ */
+export const secondsLeft = (timeLimit: number, time: number): number => Math.max(0, Math.ceil(timeLimit - time / 1000));
+
+/** Writes seconds as minutes and seconds, such as 1:05. */
+export const formatTime = (seconds: number): string =>
+  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
 export const NO_PROGRESS: Progress = { coreLevels: new Map(), solvedPublished: new Set() };
 
 /** Adds what a win in a core level earns. Nothing earned before is ever lost. */
-export function winCoreLevel(before: Progress, level: Pick<Level, 'id' | 'fewestMoves'>, moves: number): CoreWin {
+export function winCoreLevel(
+  before: Progress,
+  level: Pick<Level, 'id' | 'timeLimit' | 'fewestMoves'>,
+  { moves, time }: Win,
+): CoreWin {
   const coins = new Set<Coin>(['completion']);
+  if (level.timeLimit !== undefined && time <= level.timeLimit * 1000) coins.add('time');
   if (level.fewestMoves !== undefined && moves <= level.fewestMoves) coins.add('fewest-moves');
-  const now: LevelProgress = { coins, fewestMovesUsed: moves };
+  const thisWin: LevelProgress = { coins, bestTime: time, fewestMovesUsed: moves };
   const earlier = before.coreLevels.get(level.id);
-  const merged = earlier ? mergeLevel(earlier, now) : now;
+  const merged = earlier ? mergeLevel(earlier, thisWin) : thisWin;
   return {
     progress: { ...before, coreLevels: new Map(before.coreLevels).set(level.id, merged) },
     coins: { earned: merged.coins, new: new Set([...coins].filter((coin) => !earlier?.coins.has(coin))) },
@@ -71,17 +132,19 @@ export function mergeProgress(a: Progress, b: Progress): Progress {
 
 const mergeLevel = (a: LevelProgress, b: LevelProgress): LevelProgress => ({
   coins: new Set([...a.coins, ...b.coins]),
-  fewestMovesUsed:
-    a.fewestMovesUsed === undefined || b.fewestMovesUsed === undefined
-      ? (a.fewestMovesUsed ?? b.fewestMovesUsed)
-      : Math.min(a.fewestMovesUsed, b.fewestMovesUsed),
+  bestTime: smaller(a.bestTime, b.bestTime),
+  fewestMovesUsed: smaller(a.fewestMovesUsed, b.fewestMovesUsed),
 });
+
+/** The smaller of two numbers, or the only one that is known. */
+const smaller = (a: number | undefined, b: number | undefined): number | undefined =>
+  a === undefined || b === undefined ? (a ?? b) : Math.min(a, b);
 
 const VERSION = 1;
 
 /** Turns progress into text to save, which `readProgress` reads. */
 export function formatProgress({ coreLevels, solvedPublished }: Progress): string {
-  const levels = [...coreLevels].map(([id, { coins, fewestMovesUsed }]) => [id, { coins: [...coins], fewestMovesUsed }] as const);
+  const levels = [...coreLevels].map(([id, level]) => [id, { ...level, coins: [...level.coins] }] as const);
   return JSON.stringify({
     version: VERSION,
     coreLevels: Object.fromEntries(levels),
@@ -112,10 +175,12 @@ function readLevelProgress(value: unknown): LevelProgress | undefined {
   if (!isObject(value) || !Array.isArray(value.coins)) return;
   const saved: unknown[] = value.coins;
   const coins = new Set(COINS.filter((coin) => saved.includes(coin)));
-  const { fewestMovesUsed } = value;
-  const usable = typeof fewestMovesUsed === 'number' && Number.isSafeInteger(fewestMovesUsed) && fewestMovesUsed > 0;
-  return coins.size > 0 ? { coins, fewestMovesUsed: usable ? fewestMovesUsed : undefined } : undefined;
+  if (coins.size === 0) return;
+  return { coins, bestTime: readWholeNumber(value.bestTime, 0), fewestMovesUsed: readWholeNumber(value.fewestMovesUsed, 1) };
 }
+
+const readWholeNumber = (value: unknown, min: number): number | undefined =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= min ? value : undefined;
 
 const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
