@@ -1,5 +1,6 @@
-// What players achieve: the coins they earn in core levels, the time their attempts take, and the published levels they solve.
+// What players achieve: the coins they earn in core levels, the time and hints their attempts use, and the published levels they solve.
 import type { Level } from './level.ts';
+import type { Hint } from './solver.ts';
 
 /** The coins a core level has, in the order they are shown. */
 export const COINS = ['completion', 'time', 'fewest-moves'] as const;
@@ -26,6 +27,8 @@ export interface Win {
   readonly moves: number;
   /** In whole milliseconds. */
   readonly time: number;
+  /** Whether the attempt used any hints. */
+  readonly hinted: boolean;
 }
 
 /** The coins of a core level that the player has just won. */
@@ -41,6 +44,9 @@ export interface CoreWin {
   readonly coins: WinCoins;
 }
 
+/** How many hints each attempt has. */
+const HINTS = 5;
+
 /** One try at a level. It keeps the time, but doesn't read a clock: every change says when it happens, in milliseconds. */
 export interface Attempt {
   /** Whether the first move has been made. */
@@ -51,9 +57,20 @@ export interface Attempt {
   readonly timeBefore: number;
   /** When the attempt last changed. */
   readonly changedAt: number;
+  readonly hintsUsed: number;
+  /** The hint that the player has been given in the present position, if any. */
+  readonly hint: Hint | undefined;
 }
 
-export const NEW_ATTEMPT: Attempt = { started: false, won: false, paused: false, timeBefore: 0, changedAt: 0 };
+export const NEW_ATTEMPT: Attempt = {
+  started: false,
+  won: false,
+  paused: false,
+  timeBefore: 0,
+  changedAt: 0,
+  hintsUsed: 0,
+  hint: undefined,
+};
 
 /** Whether time is passing: from the first move until the winning one, except during a pause. */
 export const isTimeRunning = ({ started, won, paused }: Attempt): boolean => started && !won && !paused;
@@ -69,14 +86,31 @@ const change = (attempt: Attempt, now: number, changes: Partial<Attempt>): Attem
   ...changes,
 });
 
-export const makeMove = (attempt: Attempt, now: number, won: boolean): Attempt => change(attempt, now, { started: true, won });
+export const makeMove = (attempt: Attempt, now: number, won: boolean): Attempt =>
+  change(attempt, now, { started: true, won, hint: undefined });
 
-/** Undoes a move, which gives back no time. Undoing the winning move lets the time run again. */
-export const undoMove = (attempt: Attempt, now: number): Attempt => change(attempt, now, { won: false });
+/** Undoes a move, which gives back neither time nor hints. Undoing the winning move lets the time run again. */
+export const undoMove = (attempt: Attempt, now: number): Attempt =>
+  change(attempt, now, { won: false, hint: undefined });
 
 export const pause = (attempt: Attempt, now: number): Attempt => change(attempt, now, { paused: true });
 
 export const resume = (attempt: Attempt, now: number): Attempt => change(attempt, now, { paused: false });
+
+/** Whether the attempt has used any hints. */
+export const isHinted = ({ hintsUsed }: Attempt): boolean => hintsUsed > 0;
+
+export const hintsLeft = ({ hintsUsed }: Attempt): number => HINTS - hintsUsed;
+
+/** Gives the player a hint. It uses one up, unless it is no help or the player already has one in this position. */
+export const takeHint = (attempt: Attempt, hint: Hint): Attempt =>
+  hint.type === 'unknown' || attempt.hint || hintsLeft(attempt) === 0
+    ? attempt
+    : { ...attempt, hint, hintsUsed: attempt.hintsUsed + 1 };
+
+/** Whether a hint would cost the attempt its chance at a coin that the player hasn't earned in this core level. */
+export const shouldWarnBeforeHint = (attempt: Attempt, earned: ReadonlySet<Coin>): boolean =>
+  !isHinted(attempt) && !(earned.has('time') && earned.has('fewest-moves'));
 
 /**
  * The seconds to show as left of a limit in seconds, after some time in milliseconds.
@@ -90,22 +124,30 @@ export const formatTime = (seconds: number): string =>
 
 export const NO_PROGRESS: Progress = { coreLevels: new Map(), solvedPublished: new Set() };
 
+/** All that a win with hints achieves. */
+const HINTED_WIN: LevelProgress = { coins: new Set(['completion']), bestTime: undefined, fewestMovesUsed: undefined };
+
 /** Adds what a win in a core level earns. Nothing earned before is ever lost. */
 export function winCoreLevel(
   before: Progress,
   level: Pick<Level, 'id' | 'timeLimit' | 'fewestMoves'>,
-  { moves, time }: Win,
+  win: Win,
 ): CoreWin {
-  const coins = new Set<Coin>(['completion']);
-  if (level.timeLimit !== undefined && time <= level.timeLimit * 1000) coins.add('time');
-  if (level.fewestMoves !== undefined && moves <= level.fewestMoves) coins.add('fewest-moves');
-  const thisWin: LevelProgress = { coins, bestTime: time, fewestMovesUsed: moves };
+  const thisWin = win.hinted ? HINTED_WIN : achieveUnaided(level, win);
   const earlier = before.coreLevels.get(level.id);
   const merged = earlier ? mergeLevel(earlier, thisWin) : thisWin;
   return {
     progress: { ...before, coreLevels: new Map(before.coreLevels).set(level.id, merged) },
-    coins: { earned: merged.coins, new: new Set([...coins].filter((coin) => !earlier?.coins.has(coin))) },
+    coins: { earned: merged.coins, new: new Set([...thisWin.coins].filter((coin) => !earlier?.coins.has(coin))) },
   };
+}
+
+/** What a win without hints achieves. */
+function achieveUnaided(level: Pick<Level, 'timeLimit' | 'fewestMoves'>, { moves, time }: Win): LevelProgress {
+  const coins = new Set<Coin>(['completion']);
+  if (level.timeLimit !== undefined && time <= level.timeLimit * 1000) coins.add('time');
+  if (level.fewestMoves !== undefined && moves <= level.fewestMoves) coins.add('fewest-moves');
+  return { coins, bestTime: time, fewestMovesUsed: moves };
 }
 
 export const solvePublishedLevel = (before: Progress, id: string): Progress => ({
@@ -113,9 +155,11 @@ export const solvePublishedLevel = (before: Progress, id: string): Progress => (
   solvedPublished: new Set([...before.solvedPublished, id]),
 });
 
+/** The coins the player has earned in a core level. */
+export const coinsEarned = ({ coreLevels }: Progress, id: string): ReadonlySet<Coin> => coreLevels.get(id)?.coins ?? new Set();
+
 /** Whether the player has completed a core level. */
-export const isCompleted = ({ coreLevels }: Progress, id: string): boolean =>
-  !!coreLevels.get(id)?.coins.has('completion');
+export const isCompleted = (progress: Progress, id: string): boolean => coinsEarned(progress, id).has('completion');
 
 export const countCoins = ({ coreLevels }: Progress): number =>
   [...coreLevels.values()].reduce((total, { coins }) => total + coins.size, 0);

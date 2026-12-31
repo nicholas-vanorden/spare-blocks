@@ -5,12 +5,16 @@
   import {
     COINS,
     formatTime,
+    hintsLeft,
+    isHinted,
     isTimeRunning,
     makeMove,
     NEW_ATTEMPT,
     pause,
     resume,
     secondsLeft,
+    shouldWarnBeforeHint,
+    takeHint,
     timeUsed,
     undoMove,
     type Coin,
@@ -53,8 +57,8 @@
   interface Props {
     /** Whether this screen is showing. It keeps its place in the level while it isn't. */
     active: boolean;
-    /** Whether the level can earn coins. Only then is there a countdown. */
-    hasCoins: boolean;
+    /** The coins the player has earned in the level, if it is one that has them. Only then is there a countdown. */
+    earned: ReadonlySet<Coin> | undefined;
     /** The label of the button that `onnext` is for. */
     nextLabel: string;
     /** The player has won. Returns the level's coins, if it has any. */
@@ -62,12 +66,16 @@
     /** The player wants to go on after solving the level. */
     onnext: () => void;
   }
-  const { active, hasCoins, nextLabel, onsolved, onnext }: Props = $props();
+  const { active, earned, nextLabel, onsolved, onnext }: Props = $props();
 
   let canvas: HTMLCanvasElement;
   let levelName = $state<HTMLElement>();
   let messageLine: HTMLElement;
   let swapButton = $state<HTMLElement | null>(null);
+  let hintButton = $state<HTMLElement | null>(null);
+  let hintWarning: HTMLDialogElement;
+  /** Whether the warning before the first hint is showing. */
+  let warning = $state(false);
   let view: View | undefined;
   let level = $state.raw<Level>();
   /** The state at the start and after every move, including one that is still being animated. */
@@ -91,12 +99,16 @@
   let swipeStart: { x: number; y: number } | undefined;
 
   const current = $derived(history[moves]);
-  const timeLimit = $derived(hasCoins ? level?.timeLimit : undefined);
+  const timeLimit = $derived(earned ? level?.timeLimit : undefined);
   /** What the player has to do for each coin. */
-  const coinGoals: Record<Coin, string> = $derived({
-    completion: 'Solve the level.',
-    time: timeLimit === undefined ? '' : `Solve it within ${formatTime(timeLimit)}.`,
-    'fewest-moves': `Solve it in ${fewestMoves ?? 'fewer'} moves.`,
+  const coinGoals: Record<Coin, string> = $derived.by(() => {
+    // Otherwise it isn't clear why an attempt that met the goal didn't earn the coin.
+    const unaided = isHinted(attempt) ? ' without hints' : '';
+    return {
+      completion: 'Solve the level.',
+      time: timeLimit === undefined ? '' : `Solve it within ${formatTime(timeLimit)}${unaided}.`,
+      'fewest-moves': `Solve it in ${fewestMoves ?? 'fewer'} moves${unaided}.`,
+    };
   });
   /** What to show once the level has ended, and what its button does. */
   const ending = $derived.by(() => {
@@ -112,14 +124,17 @@
   });
   const canSwap = $derived(!!current && current.swapPieces.length > 0);
 
-  // The Swap button is about to go, so its focus needs somewhere else to be.
+  const noHintsLeft = $derived(hintsLeft(attempt) === 0);
+
+  // The Swap button is about to go, or the Hint button to be disabled, so its focus needs somewhere else to be.
   $effect.pre(() => {
     if (!canSwap && swapButton && swapButton === document.activeElement) messageLine.focus();
+    if (noHintsLeft && hintButton && hintButton === document.activeElement) messageLine.focus();
   });
 
-  // Time only counts while the player can see the board.
+  // Time only counts while the player can see the board and play.
   $effect(() => {
-    const change = active && tabVisible ? resume : pause;
+    const change = active && tabVisible && !warning ? resume : pause;
     untrack(() => (attempt = change(attempt, now())));
   });
 
@@ -201,7 +216,7 @@
       attempt = makeMove(attempt, now(), won);
       if (won) {
         // Before the animation, which the player can cut short.
-        coins = onsolved(level, { moves: history.length, time: timeUsed(attempt, now()) });
+        coins = onsolved(level, { moves: history.length, time: timeUsed(attempt, now()), hinted: isHinted(attempt) });
         findFewestMoves(level, history[0]!);
       }
       history = [...history, result.state];
@@ -234,9 +249,30 @@
   }
 
   function hint() {
-    if (!level || !current || animating || current.status === 'won') return;
+    if (!level || !current || animating || current.status === 'won' || noHintsLeft) return;
+    if (attempt.hint) message = describeHint(attempt.hint);
+    else if (stopSearch) message = SEARCHING;
+    else if (earned && shouldWarnBeforeHint(attempt, earned)) warnBeforeHint();
+    else findHint(level);
+  }
+
+  function warnBeforeHint() {
+    swipeStart = undefined;
+    warning = true;
+    hintWarning.showModal();
+  }
+
+  function acceptWarning() {
+    hintWarning.close();
+    if (level) findHint(level);
+  }
+
+  function findHint(level: Level) {
     message = SEARCHING;
-    search(level, history, (found) => (message = describeHint(found)));
+    search(level, history, (found) => {
+      attempt = takeHint(attempt, found);
+      message = describeHint(found);
+    });
   }
 
   function findFewestMoves(level: Level, first: State) {
@@ -291,7 +327,7 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
-    if (!active || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!active || warning || e.metaKey || e.ctrlKey || e.altKey) return;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     const chosen = MOVE_KEYS[key];
     if (chosen) {
@@ -404,11 +440,22 @@
       </button>
     {/if}
     {#if level}
-      <button onclick={hint} aria-keyshortcuts="H">Hint<kbd aria-hidden="true">H</kbd></button>
+      <button bind:this={hintButton} onclick={hint} disabled={noHintsLeft} aria-keyshortcuts="H">
+        Hint<span aria-hidden="true">&nbsp;({hintsLeft(attempt)})</span><span class="visually-hidden">, {hintsLeft(attempt)} left</span><kbd aria-hidden="true">H</kbd>
+      </button>
       <button onclick={undo} aria-keyshortcuts="Z">Undo<kbd aria-hidden="true">Z</kbd></button>
       <button onclick={restart} aria-keyshortcuts="R">Restart<kbd aria-hidden="true">R</kbd></button>
     {/if}
   </footer>
+
+  <!-- Closes for any reason, including the Escape key or a phone's Back button. The focus starts on Cancel, the first button, so that pressing a key by mistake costs nothing. -->
+  <dialog bind:this={hintWarning} aria-labelledby="hint-warning" onclose={() => (warning = false)}>
+    <p id="hint-warning">Using a hint means this attempt can earn only the completion coin.</p>
+    <div class="choices">
+      <button onclick={() => hintWarning.close()}>Cancel</button>
+      <button class="accept" onclick={acceptWarning}>Use a hint</button>
+    </div>
+  </dialog>
 </div>
 
 <style>
@@ -521,6 +568,32 @@
     flex: none;
     font-weight: 800;
     color: var(--ink);
+  }
+  dialog {
+    max-width: min(400px, calc(100% - 32px));
+    padding: 18px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--ink);
+    color: var(--cream);
+  }
+  dialog::backdrop {
+    background: #2a143080;
+  }
+  .choices {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    margin-top: 14px;
+  }
+  .choices button {
+    color: var(--ink);
+  }
+  .choices button:focus-visible {
+    outline-color: var(--cream);
+  }
+  .choices .accept {
+    font-weight: 800;
   }
   footer {
     padding: 4px 16px 14px;

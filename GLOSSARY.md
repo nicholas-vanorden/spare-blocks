@@ -59,6 +59,10 @@ _Avoid_: Draft, ASCII map
 One try at a level, from its beginning until the player restarts or leaves it for another level. Undoing a move continues the same **Attempt**.
 _Avoid_: Run, session, try
 
+**Hint**:
+Help the player asks for during an **Attempt**: the next move, how many moves to undo, or that the level can't be solved. Each **Attempt** has a limited number, and using one leaves it able to earn only the **Coin** for completing the level.
+_Avoid_: Clue, tip (that is the text shown with a level)
+
 **Coin**:
 A permanent reward for meeting one of a level's three goals: completing it, completing it within its **Time limit**, or completing it in the **Fewest moves**. Each is earned at most once per level.
 _Avoid_: Point, star, score
