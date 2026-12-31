@@ -16,7 +16,7 @@
     type WinCoins,
   } from './core/progression';
   import { fetchLevels, keepLoaded, levelIds, withoutRepeats, type LevelEntry } from './level-source';
-  import LevelSelect from './LevelSelect.svelte';
+  import LevelsScreen from './LevelsScreen.svelte';
   import PlayScreen from './PlayScreen.svelte';
   import { loadProgress, saveProgress } from './progress';
 
@@ -25,7 +25,7 @@
   const PUBLISHED_LEVELS_URL = import.meta.env.VITE_PUBLISHED_LEVELS_URL?.trim();
 
   let playScreen: PlayScreen;
-  let levelSelect = $state<LevelSelect>();
+  let levelsScreen = $state<LevelsScreen>();
   let screen = $state<'play' | 'levels'>('play');
   let core = $state.raw<LevelEntry[]>([]);
   /** All the published levels, even those left out because of their ID. */
@@ -123,7 +123,7 @@
   async function restoreFocus() {
     await tick();
     if (document.activeElement !== document.body) return;
-    if (screen === 'levels') levelSelect?.focusHeading();
+    if (screen === 'levels') levelsScreen?.focusHeading();
     else void playScreen.focusName();
   }
 
@@ -144,7 +144,7 @@
     startPage = page;
     screen = 'levels';
     await tick();
-    levelSelect?.focusHeading();
+    levelsScreen?.focusHeading();
   }
 
   function goBack() {
@@ -174,7 +174,7 @@
     <button onclick={retry}>{loading ? 'Loading…' : 'Try again'}</button>
   </div>
 {:else if screen === 'levels'}
-  <LevelSelect bind:this={levelSelect} {core} {published} {progress} {startPage} {currentLevel} {someMissing} {loading} onchoose={choose} onretry={retry} />
+  <LevelsScreen bind:this={levelsScreen} {core} {published} {progress} {startPage} {currentLevel} {someMissing} {loading} onchoose={choose} onretry={retry} />
 {/if}
 <PlayScreen
   bind:this={playScreen}
