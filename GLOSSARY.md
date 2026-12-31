@@ -74,3 +74,19 @@ _Avoid_: Timer, deadline
 **Fewest moves**:
 The smallest number of moves that can complete a level.
 _Avoid_: Par, optimal moves, best moves
+
+**Page**:
+A group of up to 12 levels that the player sees together when choosing a level.
+_Avoid_: World, chapter, tab
+
+**Levels screen**:
+The view where the player chooses a level. It shows one **Page** at a time.
+_Avoid_: Levels page, level select, menu
+
+**Play screen**:
+The view where the player plays a level.
+_Avoid_: Game page, play page
+
+**Lock**:
+What keeps a player from opening a **Core level** until they earn enough **Coins**: one in the level before it and, after the first **Page**, a total for the whole **Page**. A level the player has a **Coin** in is never locked.
+_Avoid_: Gate (that is a tile), block (that is the piece in play)

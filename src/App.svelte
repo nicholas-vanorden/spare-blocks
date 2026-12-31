@@ -3,8 +3,19 @@
   import CoinIcon from './CoinIcon.svelte';
   import type { Level } from './core/level';
   import { formatError } from './core/load-level';
-  import { coinsEarned, countCoins, isCompleted, mergeProgress, solvePublishedLevel, winCoreLevel, type Win, type WinCoins } from './core/progression';
-  import { combineLevels, fetchLevels, keepLoaded, type LevelEntry } from './level-source';
+  import {
+    coinsEarned,
+    countCoins,
+    firstToPlay,
+    mergeProgress,
+    pageOf,
+    solvePublishedLevel,
+    whatFollows,
+    winCoreLevel,
+    type Win,
+    type WinCoins,
+  } from './core/progression';
+  import { fetchLevels, keepLoaded, levelIds, withoutRepeats, type LevelEntry } from './level-source';
   import LevelSelect from './LevelSelect.svelte';
   import PlayScreen from './PlayScreen.svelte';
   import { loadProgress, saveProgress } from './progress';
@@ -17,25 +28,36 @@
   let levelSelect = $state<LevelSelect>();
   let screen = $state<'play' | 'levels'>('play');
   let core = $state.raw<LevelEntry[]>([]);
-  let published = $state.raw<LevelEntry[]>([]);
-  const entries = $derived(combineLevels(core, published));
-  /** The levels that can be played, in order. */
-  const levels = $derived(entries.flatMap(({ result }) => (result.ok ? [result.level] : [])));
-  /** The level on the play screen. */
+  /** All the published levels, even those left out because of their ID. */
+  let allPublished = $state.raw<LevelEntry[]>([]);
+  const published = $derived(withoutRepeats(allPublished, core));
+  const coreIds = $derived(levelIds(core));
+  /** The level on the Play screen. */
   let currentLevel = $state.raw<Level>();
   let progress = $state.raw(loadProgress());
   const totalCoins = $derived(countCoins(progress));
-  /** The IDs of the levels the player has completed. */
-  const solved = $derived(new Set(levels.filter(isSolved).map(({ id }) => id)));
+  /** The page of core levels that the Levels screen shows first. */
+  let startPage = $state(0);
   let loading = $state(false);
   /** Whether the last attempt to load the levels couldn't get an index. */
   let indexFailed = $state(false);
-  /** Without the core levels there is no game. Anything less is only mentioned on the level select screen. */
+  /** Without the core levels there is no game. Anything less is only mentioned on the Levels screen. */
   const nothingLoaded = $derived(indexFailed && core.length === 0);
-  const someMissing = $derived(indexFailed || entries.some(({ result }) => !result.ok));
+  const someMissing = $derived(indexFailed || [...core, ...published].some(({ result }) => !result.ok));
 
-  // Compared by ID, because trying again loads every level anew.
-  const nextLevel = $derived(currentLevel && levels[levels.findIndex(({ id }) => id === currentLevel?.id) + 1]);
+  // Both compare IDs, because trying again loads every level anew.
+  /** The current level's index among the core levels, or -1 if it isn't one. */
+  const coreIndex = $derived(currentLevel ? coreIds.indexOf(currentLevel.id) : -1);
+  /** The level to go to after a win, or the page of core levels to show if there is none. */
+  const next = $derived.by((): { level: Level } | { level?: undefined; page: number } => {
+    if (coreIndex !== -1) {
+      const destination = whatFollows(progress, coreIds, coreIndex);
+      return destination.type === 'level' ? { level: loadedLevel(destination.index)! } : destination;
+    }
+    const levels = published.flatMap(({ result }) => (result.ok ? [result.level] : []));
+    const level = levels[levels.findIndex(({ id }) => id === currentLevel?.id) + 1];
+    return level ? { level } : { page: 0 };
+  });
 
   onMount(() => void load());
 
@@ -44,9 +66,9 @@
     loading = true;
     try {
       core = keepLoaded(core, await fetchLevels(CORE_LEVELS_URL));
-      openFirstUnsolved();
+      openGame();
       onCoreLoaded?.();
-      if (PUBLISHED_LEVELS_URL) published = keepLoaded(published, await fetchLevels(PUBLISHED_LEVELS_URL));
+      if (PUBLISHED_LEVELS_URL) allPublished = keepLoaded(allPublished, await fetchLevels(PUBLISHED_LEVELS_URL));
       indexFailed = false; // Not until here, so that a retry button in use doesn't come and go.
     } catch (e) {
       console.warn('A level index can’t be loaded:', e);
@@ -54,30 +76,33 @@
     }
     loading = false;
     warnAboutMissing();
-    openFirstUnsolved();
-    if (!currentLevel && !nothingLoaded) screen = 'levels';
   }
 
   /** Tells level authors why a level isn't listed or is unavailable. */
   function warnAboutMissing() {
-    for (const { file, result } of [...core, ...published])
+    for (const { file, result } of [...core, ...allPublished])
       if (!result.ok) console.warn(`${file} is unavailable:\n${result.errors.map(formatError).join('\n')}`);
-    for (const entry of published)
-      if (!entries.includes(entry)) console.warn(`${entry.file} is left out, because an earlier level has the same id.`);
+    for (const entry of allPublished)
+      if (!published.includes(entry)) console.warn(`${entry.file} is left out, because an earlier level has the same id.`);
   }
 
-  /** Starts the first unsolved level, unless there is none or the player has already gone somewhere. */
-  function openFirstUnsolved() {
-    const firstUnsolved = levels.find(({ id }) => !solved.has(id));
-    if (firstUnsolved && !currentLevel && screen === 'play') start(firstUnsolved);
+  /** Starts a level, or shows the levels if there is none to start, unless the player has already gone somewhere. */
+  function openGame() {
+    if (currentLevel || screen === 'levels') return;
+    const first = firstToPlay(progress, coreIds);
+    const level = first === undefined ? undefined : loadedLevel(first);
+    if (level) start(level);
+    else screen = 'levels';
+  }
+
+  /** The core level at an index, if it loaded. */
+  function loadedLevel(index: number): Level | undefined {
+    const result = core[index]?.result;
+    return result?.ok ? result.level : undefined;
   }
 
   /** Whether a level is a core level. A published level mustn't have the same ID as one. */
-  const isCore = ({ id }: Level) => core.some(({ result }) => result.ok && result.level.id === id);
-
-  function isSolved(level: Level): boolean {
-    return isCore(level) ? isCompleted(progress, level.id) : progress.solvedPublished.has(level.id);
-  }
+  const isCore = ({ id }: Level) => coreIds.includes(id);
 
   /** Saves what a win earns. Returns the level's coins, if it is a level that has them. */
   function win(level: Level, how: Win): WinCoins | undefined {
@@ -114,7 +139,9 @@
     void playScreen.focusName();
   }
 
-  async function showLevels() {
+  /** Shows the page of core levels with the current level, unless given another. */
+  async function showLevels(page = pageOf(Math.max(coreIndex, 0))) {
+    startPage = page;
     screen = 'levels';
     await tick();
     levelSelect?.focusHeading();
@@ -129,8 +156,8 @@
 <header>
   <h1>Spare Blocks</h1>
   <div class="corner">
-    {#if screen === 'play' && entries.length > 0}
-      <button onclick={showLevels}>Levels</button>
+    {#if screen === 'play' && core.length > 0}
+      <button onclick={() => showLevels()}>Levels</button>
     {:else if screen === 'levels' && currentLevel}
       <button onclick={goBack}>Back</button>
     {/if}
@@ -147,15 +174,15 @@
     <button onclick={retry}>{loading ? 'Loading…' : 'Try again'}</button>
   </div>
 {:else if screen === 'levels'}
-  <LevelSelect bind:this={levelSelect} {entries} {solved} {currentLevel} {someMissing} {loading} onchoose={choose} onretry={retry} />
+  <LevelSelect bind:this={levelSelect} {core} {published} {progress} {startPage} {currentLevel} {someMissing} {loading} onchoose={choose} onretry={retry} />
 {/if}
 <PlayScreen
   bind:this={playScreen}
   active={screen === 'play' && !nothingLoaded}
-  earned={currentLevel && isCore(currentLevel) ? coinsEarned(progress, currentLevel.id) : undefined}
-  nextLabel={nextLevel ? 'Next level' : 'Play again'}
+  earned={currentLevel && coreIndex !== -1 ? coinsEarned(progress, currentLevel.id) : undefined}
+  nextLabel={next.level ? 'Next level' : 'Levels'}
   onsolved={win}
-  onnext={() => choose(nextLevel ?? levels[0]!)}
+  onnext={() => (next.level ? choose(next.level) : showLevels(next.page))}
 />
 
 <style>

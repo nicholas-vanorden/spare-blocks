@@ -1,4 +1,11 @@
 <!-- A picture of a coin. Whatever shows it must also say in words what it means. -->
+<script module lang="ts">
+  import type { Coin } from './core/progression';
+
+  /** What each coin is called on every screen. */
+  export const COIN_NAMES: Record<Coin, string> = { completion: 'Completed', time: 'In time', 'fewest-moves': 'Fewest moves' };
+</script>
+
 <script lang="ts">
   interface Props {
     earned: boolean;

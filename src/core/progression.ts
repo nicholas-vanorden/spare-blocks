@@ -1,4 +1,4 @@
-// What players achieve: the coins they earn in core levels, the time and hints their attempts use, and the published levels they solve.
+// What players achieve: the coins they earn in core levels, the time and hints their attempts use, the levels they open, and the published levels they solve.
 import type { Level } from './level.ts';
 import type { Hint } from './solver.ts';
 
@@ -163,6 +163,65 @@ export const isCompleted = (progress: Progress, id: string): boolean => coinsEar
 
 export const countCoins = ({ coreLevels }: Progress): number =>
   [...coreLevels.values()].reduce((total, { coins }) => total + coins.size, 0);
+
+/** The IDs of the core levels, in order. A level that couldn't be loaded keeps its place, but has no ID. */
+export type CoreIds = readonly (string | undefined)[];
+
+/** How many levels are on a page. */
+export const PAGE_SIZE = 12;
+/** The coins that open the second page, and any after it. */
+const PAGE_COINS = 24;
+
+/** Pages are counted from 0, as levels are by their index. */
+export const pageOf = (index: number): number => Math.floor(index / PAGE_SIZE);
+
+/** What a player has to do to open a level. */
+export type Lock =
+  /** Earn a coin in the level at this index. */
+  | { readonly type: 'level'; readonly index: number }
+  /** Earn enough coins to open the level's page. */
+  | { readonly type: 'page'; readonly coinsNeeded: number; readonly coinsEarned: number };
+
+/** What locks a page, if anything does. */
+export function pageLock(progress: Progress, page: number): Lock | undefined {
+  const total = countCoins(progress);
+  return page > 0 && total < PAGE_COINS ? { type: 'page', coinsNeeded: PAGE_COINS, coinsEarned: total } : undefined;
+}
+
+/** What locks the level at an index, if anything does. */
+export function levelLock(progress: Progress, ids: CoreIds, index: number): Lock | undefined {
+  const hasCoin = (at: number) => coinsEarned(progress, ids[at]!).size > 0;
+  if (ids[index] !== undefined && hasCoin(index)) return;
+  const locked = pageLock(progress, pageOf(index));
+  if (locked) return locked;
+  const earlier = ids.findLastIndex((id, i) => i < index && id !== undefined);
+  return earlier === -1 || hasCoin(earlier) ? undefined : { type: 'level', index: earlier };
+}
+
+export const describeLock = (lock: Lock): string =>
+  lock.type === 'level'
+    ? `Earn a coin in level ${lock.index + 1} to unlock this level.`
+    : `Earn ${lock.coinsNeeded} coins to unlock these levels. You have ${lock.coinsEarned}.`;
+
+/** The index of the level that the game opens on: the first open one that isn't completed, if there is one. */
+export function firstToPlay(progress: Progress, ids: CoreIds): number | undefined {
+  const index = ids.findIndex((id, i) => id !== undefined && !isCompleted(progress, id) && !levelLock(progress, ids, i));
+  return index === -1 ? undefined : index;
+}
+
+/** Where a player goes after winning a core level: to another one, or to a page of the levels. */
+export type Destination =
+  | { readonly type: 'level'; readonly index: number }
+  | { readonly type: 'levels'; readonly page: number };
+
+/** Where a player goes after winning the core level at an index. */
+export function whatFollows(progress: Progress, ids: CoreIds, index: number): Destination {
+  const next = ids.findIndex((id, i) => i > index && id !== undefined);
+  if (next === -1) return { type: 'levels', page: pageOf(index) };
+  const lock = levelLock(progress, ids, next);
+  if (!lock) return { type: 'level', index: next };
+  return { type: 'levels', page: pageOf(lock.type === 'page' ? next : index) };
+}
 
 /** Combines progress from two places, such as two tabs, keeping the best of both. */
 export function mergeProgress(a: Progress, b: Progress): Progress {
