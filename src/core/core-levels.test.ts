@@ -79,7 +79,7 @@ const growsToFour: UsesMechanic = (_, { state }) => state.block?.length === 4;
 const goesUnderCeiling: UsesMechanic = (_, { state }, level) =>
   !!state.block && positionsUnder(state.block).some(({ x, y }) => tileAt(level, x, y)?.type === 'low-ceiling');
 
-const cutsOffOverEmptySpace: UsesMechanic = (_, { state, events }) =>
+const cutsToTwoOverEmptySpace: UsesMechanic = (_, { state, events }) =>
   events.some((e) => e.type === 'cut') && events.some((e) => e.type === 'lost') && state.block?.length === 2;
 
 const swaps: UsesMechanic = (_, { events }) => events.some((e) => e.type === 'swapped');
@@ -87,7 +87,7 @@ const swaps: UsesMechanic = (_, { events }) => events.some((e) => e.type === 'sw
 test.each([
   ['Snowball', 11, snowball],
   ['Limbo', 12, limbo],
-  ['Over the edge', 13, overTheEdge],
+  ['Over the edge', 14, overTheEdge],
   ['Other half', 10, otherHalf],
   ['Long reach', 14, longReach],
   ['Mind the gap', 14, mindTheGap],
@@ -101,7 +101,7 @@ test.each([
 test.each([
   ['Snowball', 'growing to four cubes', snowball, growsToFour],
   ['Limbo', 'going under a low ceiling', limbo, goesUnderCeiling],
-  ['Over the edge', 'cutting off a cube over empty space', overTheEdge, cutsOffOverEmptySpace],
+  ['Over the edge', 'cutting the block to two cubes over empty space', overTheEdge, cutsToTwoOverEmptySpace],
   ['Other half', 'swapping to the other piece', otherHalf, swaps],
   ['Mind the gap', 'bridging a pit', mindTheGap, bridges],
   ['Deep end', 'sinking a block in a pit deeper than one cube', deepEnd, sinksInDeepPit],
@@ -131,6 +131,11 @@ test.each(['a', 'b'])('in One by one, opening the gates of group %s takes extra 
   expect(fewestMoves(alwaysOpen)).toBeLessThan(fewestMoves(oneByOne));
 });
 
+test('in Limbo, the ceilings take extra moves', () => {
+  const withoutCeilings = withTiles(limbo, ({ type }) => (type === 'low-ceiling' ? { type: 'plain' } : {}));
+  expect(fewestMoves(withoutCeilings)).toBeLessThan(fewestMoves(limbo));
+});
+
 test('Long reach can’t be solved with a block of two, which is too short to hold both switches down', () => {
   const file = JSON.parse(withTiles(longReach, ({ type }) => (type === 'goal' ? { length: 2 } : {})));
   expect(solve(load(JSON.stringify({ ...file, startLength: 2 })), LIMIT)).toEqual({ outcome: 'unsolvable' });
@@ -148,7 +153,7 @@ test.each([
   ['Low ceiling', lowCeiling],
   ['The blade', theBlade],
   ['Two at once', twoAtOnce],
-])('%s needs none of those mechanics', (_, text) => {
+])('%s needs no bridging, sticking up, sinking in a deep pit, or second switch group', (_, text) => {
   rules.refusedMechanics = [bridges, sinksInDeepPit, sinksAndSticksUp];
   expect(solve(load(text), LIMIT).outcome).toBe('solved');
   expect(load(text).switchGroups.size).toBeLessThan(2);
