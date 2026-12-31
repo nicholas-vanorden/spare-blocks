@@ -15,7 +15,7 @@
     progress: Progress;
     /** The page of core levels to show first. */
     startPage: number;
-    /** The level on the play screen, if any. */
+    /** The level on the Play screen, if any. */
     currentLevel: Level | undefined;
     /** Whether any levels couldn't be loaded. */
     someMissing: boolean;

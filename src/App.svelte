@@ -32,16 +32,16 @@
   let allPublished = $state.raw<LevelEntry[]>([]);
   const published = $derived(withoutRepeats(allPublished, core));
   const coreIds = $derived(levelIds(core));
-  /** The level on the play screen. */
+  /** The level on the Play screen. */
   let currentLevel = $state.raw<Level>();
   let progress = $state.raw(loadProgress());
   const totalCoins = $derived(countCoins(progress));
-  /** The page of core levels that the levels page shows first. */
+  /** The page of core levels that the Levels screen shows first. */
   let startPage = $state(0);
   let loading = $state(false);
   /** Whether the last attempt to load the levels couldn't get an index. */
   let indexFailed = $state(false);
-  /** Without the core levels there is no game. Anything less is only mentioned on the levels page. */
+  /** Without the core levels there is no game. Anything less is only mentioned on the Levels screen. */
   const nothingLoaded = $derived(indexFailed && core.length === 0);
   const someMissing = $derived(indexFailed || [...core, ...published].some(({ result }) => !result.ok));
 

@@ -17,6 +17,6 @@ export function saveProgress(progress: Progress): void {
   try {
     localStorage.setItem(KEY, formatProgress(progress));
   } catch {
-    // Progress then lasts until the page is closed.
+    // Progress then lasts until the tab is closed.
   }
 }
