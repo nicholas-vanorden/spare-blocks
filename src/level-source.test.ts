@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { loadLevel } from './core/load-level';
-import { combineLevels, keepLoaded, type LevelEntry } from './level-source';
+import { keepLoaded, levelIds, withoutRepeats, type LevelEntry } from './level-source';
 
 /** The entry for a level file with this ID. A name tells apart files that share one. */
 function entry(file: string, id: string, name = id): LevelEntry {
@@ -15,38 +15,36 @@ const broken = (file: string): LevelEntry => ({ file, result: loadLevel('not JSO
 /** The ID of each level, or the file name if it can't be used. */
 const listed = (entries: readonly LevelEntry[]) => entries.map(({ file, result }) => (result.ok ? result.level.id : file));
 
-test('published levels come after the core levels, each in the order of their own index', () => {
-  const core = [entry('z.json', 'z'), entry('b.json', 'b')];
+test('published levels keep the order of their index', () => {
   const published = [entry('y.json', 'y'), entry('a.json', 'a')];
-  expect(listed(combineLevels(core, published))).toEqual(['z', 'b', 'y', 'a']);
+  expect(withoutRepeats(published, [entry('b.json', 'b')])).toEqual(published);
 });
 
-test('without published levels, there are just the core levels', () => {
-  const core = [entry('a.json', 'a')];
-  expect(combineLevels(core, [])).toEqual(core);
+test('a level that can’t be used keeps its place among the IDs', () => {
+  expect(levelIds([entry('z.json', 'z'), broken('a.json'), entry('b.json', 'b')])).toEqual(['z', undefined, 'b']);
 });
 
 test('a core level is used instead of a published level with the same ID', () => {
   const core = [entry('a.json', 'a', 'Core')];
   const other = entry('b.json', 'b');
-  expect(combineLevels(core, [entry('new.json', 'a', 'Published'), other])).toEqual([...core, other]);
+  expect(withoutRepeats([entry('new.json', 'a', 'Published'), other], core)).toEqual([other]);
 });
 
 test('different levels can have the same file name in both sources', () => {
   const core = [entry('level.json', 'a')];
   const published = [entry('level.json', 'b')];
-  expect(listed(combineLevels(core, published))).toEqual(['a', 'b']);
+  expect(withoutRepeats(published, core)).toEqual(published);
 });
 
 test('if published levels share an ID, the first is used', () => {
   const first = entry('a.json', 'a', 'First');
-  expect(combineLevels([], [first, entry('b.json', 'a', 'Second')])).toEqual([first]);
+  expect(withoutRepeats([first, entry('b.json', 'a', 'Second')], [])).toEqual([first]);
 });
 
-test('files that can’t be used keep their place, and do not affect the others', () => {
+test('published files that can’t be used keep their place, and do not affect the others', () => {
   const core = [broken('a.json'), entry('b.json', 'b')];
   const published = [broken('a.json'), entry('c.json', 'c'), broken('d.json')];
-  expect(listed(combineLevels(core, published))).toEqual(['a.json', 'b', 'a.json', 'c', 'd.json']);
+  expect(listed(withoutRepeats(published, core))).toEqual(['a.json', 'c', 'd.json']);
 });
 
 test('a level that loaded earlier is kept if its file can’t be loaded again', () => {

@@ -20,7 +20,7 @@ To try the built game on a phone, run `npm run build` and then `npm run preview 
 
 ## Adding a core level
 
-Add a level file to `public/levels/` and list it in `public/levels/index.json`, in playing order. No code change is needed. `public/levels/first-roll.json` is an example of the format. A starting length or goal length can be at most 20.
+Add a level file to `public/levels/` and list it in `public/levels/index.json`, in playing order. The order matters: a coin in a level opens the next one, and every 12 levels make a page. No code change is needed. `public/levels/first-roll.json` is an example of the format. A starting length or goal length can be at most 20.
 
 A core level needs a `timeLimit`, in whole seconds, and its `fewestMoves`. Players earn one coin for completing the level within the time limit and another for completing it in the fewest moves. Other levels can leave out either one.
 
@@ -139,7 +139,7 @@ Published levels reach players without a new release of the game. They are in a 
    ```
 
 3. Upload the level file, and then `index.json`, so that the index never lists a file that isn't there yet.
-4. Open the game's level select and check that the level is there.
+4. Open the game's levels page and check that the level is there.
 
 Players get the new level the next time they open or reload the game. If the host keeps its own cached copies, as a content delivery network does, they get it once those expire, so give the folder a short cache time or clear its cache after uploading. If a level doesn't show up, or shows as unavailable, the browser's console says why.
 

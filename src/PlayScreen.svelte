@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import CoinIcon from './CoinIcon.svelte';
+  import CoinIcon, { COIN_NAMES } from './CoinIcon.svelte';
   import type { Level } from './core/level';
   import {
     COINS,
@@ -51,8 +51,6 @@
     R: 'Roll right.',
     swap: 'Swap to the other piece.',
   };
-
-  const COIN_NAMES: Record<Coin, string> = { completion: 'Completed', time: 'In time', 'fewest-moves': 'Fewest moves' };
 
   interface Props {
     /** Whether this screen is showing. It keeps its place in the level while it isn't. */

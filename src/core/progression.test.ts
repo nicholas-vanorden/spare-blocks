@@ -2,14 +2,19 @@ import { expect, test } from 'vitest';
 import {
   coinsEarned,
   countCoins,
+  describeLock,
+  firstToPlay,
   formatProgress,
   formatTime,
   hintsLeft,
   isCompleted,
+  levelLock,
   makeMove,
   mergeProgress,
   NEW_ATTEMPT,
   NO_PROGRESS,
+  pageLock,
+  pageOf,
   pause,
   readProgress,
   resume,
@@ -19,6 +24,7 @@ import {
   takeHint,
   timeUsed,
   undoMove,
+  whatFollows,
   winCoreLevel,
   type Coin,
   type Progress,
@@ -328,4 +334,100 @@ test('only the first hint of an attempt needs a warning', () => {
   const none = new Set<Coin>();
   expect(shouldWarnBeforeHint(takeHint(NEW_ATTEMPT, { type: 'unknown' }), none)).toBe(true);
   expect(shouldWarnBeforeHint(undoMove(makeMove(takeHint(NEW_ATTEMPT, MOVE_HINT), 1_000, false), 2_000), none)).toBe(false);
+});
+
+/** The IDs of 24 core levels: level 1 is `1`, and so on. */
+const IDS = Array.from({ length: 24 }, (_, i) => `${i + 1}`);
+
+/** Progress with this many coins in each level, by the level's number. */
+const withCoins = (coins: Record<number, number>): Progress => ({
+  ...NO_PROGRESS,
+  coreLevels: new Map(
+    Object.entries(coins).map(([id, count]) => [
+      id,
+      { coins: new Set((['completion', 'time', 'fewest-moves'] as const).slice(0, count)), bestTime: undefined, fewestMovesUsed: undefined },
+    ]),
+  ),
+});
+
+/** Progress with the same number of coins in each of the first 12 levels. */
+const firstPage = (count: number) => withCoins(Object.fromEntries(IDS.slice(0, 12).map((id) => [id, count])));
+
+/** What the level with this number says when it is locked, if it is. */
+function lockText(progress: Progress, number: number, ids: readonly (string | undefined)[] = IDS): string | undefined {
+  const lock = levelLock(progress, ids, number - 1);
+  return lock && describeLock(lock);
+}
+
+/** The IDs, with these levels unavailable. */
+const without = (...numbers: number[]) => IDS.map((id, i) => (numbers.includes(i + 1) ? undefined : id));
+
+test('at first, only the first level is open', () => {
+  expect(lockText(NO_PROGRESS, 1)).toBeUndefined();
+  expect(lockText(NO_PROGRESS, 2)).toBe('Earn a coin in level 1 to unlock this level.');
+  expect(lockText(NO_PROGRESS, 5)).toBe('Earn a coin in level 4 to unlock this level.');
+});
+
+test('one coin in a level opens the next one only', () => {
+  expect(lockText(withCoins({ 1: 1 }), 2)).toBeUndefined();
+  expect(lockText(withCoins({ 1: 3 }), 3)).toBe('Earn a coin in level 2 to unlock this level.');
+});
+
+test('an unavailable level is passed over', () => {
+  expect(lockText(withCoins({ 3: 1 }), 5, without(4))).toBeUndefined();
+  expect(lockText(NO_PROGRESS, 5, without(3, 4))).toBe('Earn a coin in level 2 to unlock this level.');
+  expect(lockText(NO_PROGRESS, 3, without(1, 2))).toBeUndefined();
+});
+
+test('a level with a coin is open, whatever comes before it', () => {
+  expect(lockText(withCoins({ 7: 1 }), 7)).toBeUndefined();
+  expect(lockText(withCoins({ 20: 1 }), 20)).toBeUndefined();
+});
+
+test('the second page needs 24 coins', () => {
+  const progress = mergeProgress(firstPage(1), withCoins({ 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 2 })); // 23 coins.
+  expect(countCoins(progress)).toBe(23);
+  expect(lockText(progress, 13)).toBe('Earn 24 coins to unlock these levels. You have 23.');
+  expect(lockText(withCoins({ 1: 1 }), 24)).toBe('Earn 24 coins to unlock these levels. You have 1.');
+  expect(lockText(firstPage(2), 13)).toBeUndefined();
+  expect(lockText(firstPage(2), 14)).toBe('Earn a coin in level 13 to unlock this level.');
+});
+
+test('level 13 also needs a coin in level 12', () => {
+  const progress = withCoins({ 1: 3, 2: 3, 3: 3, 4: 3, 5: 3, 6: 3, 7: 3, 8: 3 });
+  expect(lockText(progress, 13)).toBe('Earn a coin in level 12 to unlock this level.');
+});
+
+test('only pages after the first can be locked', () => {
+  expect(pageLock(NO_PROGRESS, 0)).toBeUndefined();
+  expect(pageLock(NO_PROGRESS, 1)).toBeDefined();
+  expect(pageLock(firstPage(2), 1)).toBeUndefined();
+});
+
+test('a page has 12 levels', () => {
+  expect([1, 12, 13, 24].map((number) => pageOf(number - 1))).toEqual([0, 0, 1, 1]);
+});
+
+test.each<[string, Progress, readonly (string | undefined)[], number | undefined]>([
+  ['the first level, at first', NO_PROGRESS, IDS, 1],
+  ['the first level that loaded', NO_PROGRESS, without(1, 2), 3],
+  ['the level after the last one completed', withCoins({ 1: 1, 2: 1 }), IDS, 3],
+  ['a level that was passed over', withCoins({ 1: 1, 3: 1 }), IDS, 2],
+  ['the second page once it is open', firstPage(2), IDS, 13],
+  ['no level, if the rest are locked', firstPage(1), IDS, undefined],
+  ['no level, if all are completed', firstPage(1), IDS.slice(0, 12), undefined],
+  ['no level, if none loaded', NO_PROGRESS, [undefined, undefined], undefined],
+])('the game opens on %s', (_, progress, ids, number) => {
+  expect(firstToPlay(progress, ids)).toBe(number === undefined ? undefined : number - 1);
+});
+
+test.each<[string, Progress, number, readonly (string | undefined)[], ReturnType<typeof whatFollows>]>([
+  ['the next level', withCoins({ 1: 1 }), 1, IDS, { type: 'level', index: 1 }],
+  ['the next level that loaded', withCoins({ 1: 1 }), 1, without(2, 3), { type: 'level', index: 3 }],
+  ['the second page once it is open', firstPage(2), 12, IDS, { type: 'level', index: 12 }],
+  ['the locked second page', firstPage(1), 12, IDS, { type: 'levels', page: 1 }],
+  ['the last level’s own page', firstPage(2), 24, IDS, { type: 'levels', page: 1 }],
+  ['the last level’s own page, if later ones are unavailable', firstPage(1), 11, without(12).slice(0, 12), { type: 'levels', page: 0 }],
+])('a win is followed by %s', (_, progress, number, ids, expected) => {
+  expect(whatFollows(progress, ids, number - 1)).toEqual(expected);
 });

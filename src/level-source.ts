@@ -1,5 +1,6 @@
 import { readLevelIndex } from './core/level-index';
 import { loadLevel, type LoadResult } from './core/load-level';
+import type { CoreIds } from './core/progression';
 
 /** How long to wait for a file, so that one that never arrives doesn't hold up the others. */
 const TIMEOUT_MS = 15_000;
@@ -30,10 +31,14 @@ export function keepLoaded(earlier: readonly LevelEntry[], latest: readonly Leve
   );
 }
 
-/** Lists the published levels after the core levels. If levels have the same ID, only the first is used. */
-export function combineLevels(core: readonly LevelEntry[], published: readonly LevelEntry[]): LevelEntry[] {
-  const ids = new Set<string>();
-  return [...core, ...published].filter(({ result }) => {
+/** The ID of each core level, in order, where it loaded. */
+export const levelIds = (core: readonly LevelEntry[]): CoreIds =>
+  core.map(({ result }) => (result.ok ? result.level.id : undefined));
+
+/** Leaves out each published level with the same ID as a core level or an earlier published one. */
+export function withoutRepeats(published: readonly LevelEntry[], core: readonly LevelEntry[]): LevelEntry[] {
+  const ids = new Set(levelIds(core));
+  return published.filter(({ result }) => {
     if (!result.ok) return true;
     const isNew = !ids.has(result.level.id);
     ids.add(result.level.id);
