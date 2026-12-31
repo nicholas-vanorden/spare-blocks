@@ -1,0 +1,45 @@
+{
+  "formatVersion": 1,
+  "id": "over-the-edge",
+  "name": "Over the edge",
+  "tip": "This hole needs a shorter block. Land across the blade with one cube over the edge to cut it off.",
+  "blocks": 1,
+  "startLength": 3,
+  "timeLimit": 40,
+  "fewestMoves": 13,
+  "floors": [
+    {
+      "tiles": [
+        { "x": 0, "y": 0, "type": "plain" },
+        { "x": 1, "y": 0, "type": "start" },
+        { "x": 2, "y": 0, "type": "plain" },
+        { "x": 3, "y": 0, "type": "plain" },
+        { "x": 0, "y": 1, "type": "plain" },
+        { "x": 1, "y": 1, "type": "plain" },
+        { "x": 2, "y": 1, "type": "plain" },
+        { "x": 3, "y": 1, "type": "plain" },
+        { "x": 4, "y": 1, "type": "plain" },
+        { "x": 0, "y": 2, "type": "plain" },
+        { "x": 1, "y": 2, "type": "plain" },
+        { "x": 2, "y": 2, "type": "plain" },
+        { "x": 3, "y": 2, "type": "plain" },
+        { "x": 4, "y": 2, "type": "plain" },
+        { "x": 0, "y": 3, "type": "plain" },
+        { "x": 1, "y": 3, "type": "plain" },
+        { "x": 2, "y": 3, "type": "plain" },
+        { "x": 3, "y": 3, "type": "plain" },
+        { "x": 4, "y": 3, "type": "plain" },
+        { "x": 5, "y": 3, "type": "plain" },
+        { "x": 6, "y": 3, "type": "plain" },
+        { "x": 2, "y": 4, "type": "plain" },
+        { "x": 3, "y": 4, "type": "plain" },
+        { "x": 4, "y": 4, "type": "plain" },
+        { "x": 5, "y": 4, "type": "plain" },
+        { "x": 6, "y": 4, "type": "goal", "length": 2 }
+      ],
+      "blades": [
+        { "x": 4, "y": 2, "side": "right" }
+      ]
+    }
+  ]
+}

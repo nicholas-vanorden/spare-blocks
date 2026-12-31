@@ -1,0 +1,34 @@
+{
+  "formatVersion": 1,
+  "id": "other-half",
+  "name": "Other half",
+  "tip": "A cut leaves two pieces, and yours may be on the wrong side. Use Swap right after the cut to take the other.",
+  "blocks": 1,
+  "timeLimit": 30,
+  "fewestMoves": 10,
+  "floors": [
+    {
+      "tiles": [
+        { "x": 0, "y": 0, "type": "plain" },
+        { "x": 1, "y": 0, "type": "plain" },
+        { "x": 2, "y": 0, "type": "plain" },
+        { "x": 0, "y": 1, "type": "start" },
+        { "x": 1, "y": 1, "type": "plain" },
+        { "x": 2, "y": 1, "type": "plain" },
+        { "x": 3, "y": 1, "type": "plain" },
+        { "x": 0, "y": 2, "type": "plain" },
+        { "x": 1, "y": 2, "type": "plain" },
+        { "x": 2, "y": 2, "type": "plain" },
+        { "x": 3, "y": 2, "type": "plain" },
+        { "x": 4, "y": 2, "type": "plain" },
+        { "x": 5, "y": 2, "type": "plain" },
+        { "x": 2, "y": 3, "type": "plain" },
+        { "x": 4, "y": 3, "type": "goal", "length": 1 },
+        { "x": 5, "y": 3, "type": "plain" }
+      ],
+      "blades": [
+        { "x": 2, "y": 2, "side": "right" }
+      ]
+    }
+  ]
+}

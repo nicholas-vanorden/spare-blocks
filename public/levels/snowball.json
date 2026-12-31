@@ -1,0 +1,44 @@
+{
+  "formatVersion": 1,
+  "id": "snowball",
+  "name": "Snowball",
+  "tip": "This hole needs four cubes, and you start with one. Every pink cube you pick up makes you harder to turn.",
+  "blocks": 1,
+  "startLength": 1,
+  "timeLimit": 35,
+  "fewestMoves": 11,
+  "floors": [
+    {
+      "tiles": [
+        { "x": 0, "y": 0, "type": "plain" },
+        { "x": 1, "y": 0, "type": "plain" },
+        { "x": 2, "y": 0, "type": "plain" },
+        { "x": 3, "y": 0, "type": "plain" },
+        { "x": 4, "y": 0, "type": "plain" },
+        { "x": 5, "y": 0, "type": "plain" },
+        { "x": 0, "y": 1, "type": "plain" },
+        { "x": 1, "y": 1, "type": "plain" },
+        { "x": 2, "y": 1, "type": "plain" },
+        { "x": 4, "y": 1, "type": "plain" },
+        { "x": 5, "y": 1, "type": "plain" },
+        { "x": 0, "y": 2, "type": "plain" },
+        { "x": 1, "y": 2, "type": "start" },
+        { "x": 2, "y": 2, "type": "plain" },
+        { "x": 3, "y": 2, "type": "plain" },
+        { "x": 4, "y": 2, "type": "plain" },
+        { "x": 5, "y": 2, "type": "goal", "length": 4 },
+        { "x": 0, "y": 3, "type": "plain" },
+        { "x": 1, "y": 3, "type": "plain" },
+        { "x": 2, "y": 3, "type": "plain" },
+        { "x": 3, "y": 3, "type": "plain" },
+        { "x": 4, "y": 3, "type": "plain" },
+        { "x": 5, "y": 3, "type": "plain" }
+      ],
+      "looseCubes": [
+        { "x": 2, "y": 0 },
+        { "x": 4, "y": 2 },
+        { "x": 2, "y": 3 }
+      ]
+    }
+  ]
+}
