@@ -48,14 +48,15 @@
   // Both compare IDs, because trying again loads every level anew.
   /** The current level's index among the core levels, or -1 if it isn't one. */
   const coreIndex = $derived(currentLevel ? coreIds.indexOf(currentLevel.id) : -1);
-  /** The level to go to after a win. Without one, the player goes to a page of the levels. */
-  const next = $derived.by((): { level?: Level; page?: number } => {
-    if (coreIndex === -1) {
-      const levels = published.flatMap(({ result }) => (result.ok ? [result.level] : []));
-      return { level: levels[levels.findIndex(({ id }) => id === currentLevel?.id) + 1] };
+  /** The level to go to after a win, or the page of core levels to show if there is none. */
+  const next = $derived.by((): { level: Level } | { level?: undefined; page: number } => {
+    if (coreIndex !== -1) {
+      const destination = whatFollows(progress, coreIds, coreIndex);
+      return destination.type === 'level' ? { level: loadedLevel(destination.index)! } : destination;
     }
-    const destination = whatFollows(progress, coreIds, coreIndex);
-    return destination.type === 'level' ? { level: loadedLevel(destination.index) } : destination;
+    const levels = published.flatMap(({ result }) => (result.ok ? [result.level] : []));
+    const level = levels[levels.findIndex(({ id }) => id === currentLevel?.id) + 1];
+    return level ? { level } : { page: 0 };
   });
 
   onMount(() => void load());

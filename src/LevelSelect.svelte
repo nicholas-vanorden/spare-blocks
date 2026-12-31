@@ -1,10 +1,13 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import CoinIcon, { COIN_NAMES } from './CoinIcon.svelte';
   import type { Level } from './core/level';
   import { COINS, coinsEarned, describeLock, levelLock, PAGE_SIZE, pageLock, pageOf, type Coin, type Lock, type Progress } from './core/progression';
   import { levelIds, type LevelEntry } from './level-source';
   import Padlock from './Padlock.svelte';
+
+  /** How long the message stays empty before a new one, in milliseconds. Without a gap, screen readers miss a repeated one. */
+  const MESSAGE_GAP = 100;
 
   interface Props {
     core: readonly LevelEntry[];
@@ -25,12 +28,15 @@
   const { core, published, progress, startPage, currentLevel, someMissing, loading, onchoose, onretry }: Props = $props();
 
   let heading: HTMLElement;
-  let page = $state(untrack(() => startPage));
+  let chosenPage = $state(untrack(() => startPage));
   /** What opens the locked level that the player chose last. */
   let message = $state('');
+  let messageTimer: ReturnType<typeof setTimeout> | undefined;
 
   const ids = $derived(levelIds(core));
   const pageCount = $derived(core.length === 0 ? 0 : pageOf(core.length - 1) + 1);
+  /** The page showing. Trying again can load fewer pages than there were. */
+  const page = $derived(Math.max(0, Math.min(chosenPage, pageCount - 1)));
   const locked = $derived(pageLock(progress, page));
   const firstOnPage = $derived(page * PAGE_SIZE);
   /** The levels on the page. One that couldn't be loaded has only its number. */
@@ -46,16 +52,25 @@
   export const focusHeading = () => heading.focus();
 
   function showPage(chosen: number) {
-    page = chosen;
-    message = '';
+    chosenPage = chosen;
+    clearMessage();
   }
 
-  async function choose(level: Level, lock: Lock | undefined) {
-    if (!lock) return onchoose(level);
-    // Emptied first, so that screen readers read it again if it is the same as before.
+  function clearMessage() {
+    clearTimeout(messageTimer);
     message = '';
-    await tick();
-    message = describeLock(lock);
+  }
+  onDestroy(clearMessage);
+
+  function retry() {
+    clearMessage(); // What opens a level may be about to change.
+    onretry();
+  }
+
+  function choose(level: Level, lock: Lock | undefined) {
+    if (!lock) return onchoose(level);
+    clearMessage();
+    messageTimer = setTimeout(() => (message = describeLock(lock)), MESSAGE_GAP);
   }
 
   function describeCoins(earned: ReadonlySet<Coin>): string {
@@ -67,7 +82,7 @@
 <main>
   <div class="scroll">
     <div class="top">
-      <h2 bind:this={heading} tabindex="-1">Levels</h2>
+      <h2 bind:this={heading} tabindex="-1" aria-describedby="page-status">Levels</h2>
       {#if pageCount > 1}
         <nav aria-label="Pages of levels">
           {#each { length: pageCount }, i}
@@ -80,9 +95,10 @@
       {/if}
     </div>
 
-    <div class="page">
-      <!-- Always present, because screen readers only announce changes inside a live region that was already there. -->
-      <div class="page-lock" aria-live="polite">
+    <div class={{ page: true, 'page-locked': locked }}>
+      <!-- Always present, because screen readers only announce changes inside a live region that was already there. It describes the heading too, for when the page is already showing as the heading gets the focus. -->
+      <div id="page-status" class="page-lock" aria-live="polite">
+        {#if pageCount > 1}<span class="visually-hidden">Page {page + 1} of {pageCount}.</span>{/if}
         {#if locked}
           <Padlock />
           <p>{describeLock(locked)}</p>
@@ -111,7 +127,7 @@
                 </span>
               </button>
             {:else}
-              <div class="level unavailable">
+              <div class={{ level: true, unavailable: true, dimmed: locked }}>
                 <span class="number"><span class="visually-hidden">Level{' '}</span>{number}</span>
                 <span class="name">Unavailable</span>
               </div>
@@ -143,7 +159,7 @@
       {#if someMissing}
         <div class="missing">
           <p>Some levels can’t be loaded.</p>
-          <button onclick={onretry}>{loading ? 'Loading…' : 'Try again'}</button>
+          <button onclick={retry}>{loading ? 'Loading…' : 'Try again'}</button>
         </div>
       {/if}
     </div>
@@ -190,6 +206,10 @@
   .page {
     position: relative;
     margin-top: 10px;
+  }
+  /* Room for the giant lock and its message, even if there is only one row of levels. */
+  .page-locked {
+    min-height: 270px;
   }
   .grid,
   .published {
