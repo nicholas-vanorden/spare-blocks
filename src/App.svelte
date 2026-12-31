@@ -60,10 +60,11 @@
   /** The level to go to after a win, or the page to show if there is none. */
   const next = $derived.by((): { level: Level } | { level?: undefined; page: Page } => {
     if (coreIndex === -1 && publishedIndex === -1) return { page: currentPage };
-    const { kind } = currentPage;
-    const destination = kind === 'core' ? whatFollows(progress, coreIds, coreIndex) : whatFollowsPublished(publishedIds, publishedIndex);
-    if (destination.type === 'levels') return { page: { kind, index: destination.page } };
-    return { level: loadedLevel(kind === 'core' ? core : published, destination.index)! };
+    const [entries, destination] =
+      publishedIndex === -1
+        ? [core, whatFollows(progress, coreIds, coreIndex)]
+        : [published, whatFollowsPublished(publishedIds, publishedIndex)];
+    return destination.type === 'level' ? { level: loadedLevel(entries, destination.index)! } : destination;
   });
 
   onMount(() => void load());

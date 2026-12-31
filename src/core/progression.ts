@@ -229,21 +229,21 @@ export function firstToPlay(progress: Progress, ids: LevelIds): number | undefin
 /** Where a player goes after a win: to another level of the same kind, or to a page of them. */
 export type Destination =
   | { readonly type: 'level'; readonly index: number }
-  | { readonly type: 'levels'; readonly page: number };
+  | { readonly type: 'levels'; readonly page: Page };
 
 /** Where a player goes after winning the core level at an index. */
 export function whatFollows(progress: Progress, ids: LevelIds, index: number): Destination {
   const next = nextLoaded(ids, index);
-  if (next === -1) return { type: 'levels', page: pageOf(index) };
+  if (next === -1) return { type: 'levels', page: { kind: 'core', index: pageOf(index) } };
   const lock = levelLock(progress, ids, next);
   if (!lock) return { type: 'level', index: next };
-  return { type: 'levels', page: pageOf(lock.type === 'page' ? next : index) };
+  return { type: 'levels', page: { kind: 'core', index: pageOf(lock.type === 'page' ? next : index) } };
 }
 
 /** Where a player goes after winning the published level at an index. Published levels are never locked. */
 export function whatFollowsPublished(ids: LevelIds, index: number): Destination {
   const next = nextLoaded(ids, index);
-  return next === -1 ? { type: 'levels', page: pageOf(index) } : { type: 'level', index: next };
+  return next === -1 ? { type: 'levels', page: { kind: 'published', index: pageOf(index) } } : { type: 'level', index: next };
 }
 
 /** The index of the first level after this one that loaded, or -1. */

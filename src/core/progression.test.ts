@@ -429,9 +429,9 @@ test.each<[string, Progress, number, readonly (string | undefined)[], ReturnType
   ['the next level', withCoins({ 1: 1 }), 1, IDS, { type: 'level', index: 1 }],
   ['the next level that loaded', withCoins({ 1: 1 }), 1, without(2, 3), { type: 'level', index: 3 }],
   ['the second page once it is open', firstPage(2), 12, IDS, { type: 'level', index: 12 }],
-  ['the locked second page', firstPage(1), 12, IDS, { type: 'levels', page: 1 }],
-  ['the last level’s own page', firstPage(2), 24, IDS, { type: 'levels', page: 1 }],
-  ['the last level’s own page, if later ones are unavailable', firstPage(1), 11, without(12).slice(0, 12), { type: 'levels', page: 0 }],
+  ['the locked second page', firstPage(1), 12, IDS, { type: 'levels', page: { kind: 'core', index: 1 } }],
+  ['the last level’s own page', firstPage(2), 24, IDS, { type: 'levels', page: { kind: 'core', index: 1 } }],
+  ['the last level’s own page, if later ones are unavailable', firstPage(1), 11, without(12).slice(0, 12), { type: 'levels', page: { kind: 'core', index: 0 } }],
 ])('a win is followed by %s', (_, progress, number, ids, expected) => {
   expect(whatFollows(progress, ids, number - 1)).toEqual(expected);
 });
@@ -440,8 +440,8 @@ test.each<[string, number, readonly (string | undefined)[], ReturnType<typeof wh
   ['the next one', 1, IDS, { type: 'level', index: 1 }],
   ['the next one that loaded', 1, without(2, 3), { type: 'level', index: 3 }],
   ['the next one on a later page, however few coins the player has', 12, IDS, { type: 'level', index: 12 }],
-  ['its own page, if it is the last', 24, IDS, { type: 'levels', page: 1 }],
-  ['its own page, if later ones are unavailable', 12, without(13).slice(0, 13), { type: 'levels', page: 0 }],
+  ['its own page, if it is the last', 24, IDS, { type: 'levels', page: { kind: 'published', index: 1 } }],
+  ['its own page, if later ones are unavailable', 12, without(13).slice(0, 13), { type: 'levels', page: { kind: 'published', index: 0 } }],
 ])('a win in a published level is followed by %s', (_, number, ids, expected) => {
   expect(whatFollowsPublished(ids, number - 1)).toEqual(expected);
 });

@@ -67,13 +67,13 @@
 
   export const focusHeading = () => heading.focus();
 
-  const countPages = (kind: Page['kind']) => pages.filter((other) => other.kind === kind).length;
+  const countPages = (kind: Page['kind']) => pages.filter((listed) => listed.kind === kind).length;
 
-  /** Says which page is showing, such as "Page 1 of 2." or "Online." */
+  /** Says which page is showing, such as "Page 1 of 2." or "Online." The count is only of pages of the same kind. */
   function describePage({ kind, index }: Page): string {
     const count = countPages(kind);
-    if (kind === 'core') return `Page ${index + 1} of ${count}.`;
-    return count > 1 ? `Online, page ${index + 1} of ${count}.` : 'Online.';
+    if (count === 1) return kind === 'core' ? 'Page 1.' : 'Online.';
+    return `${kind === 'core' ? 'Page' : 'Online, page'} ${index + 1} of ${count}.`;
   }
 
   function showPage(chosen: Page) {
@@ -110,14 +110,14 @@
       <h2 bind:this={heading} tabindex="-1" aria-describedby="page-status">Levels</h2>
       {#if pages.length > 1}
         <nav aria-label="Pages of levels">
-          {#each pages as other (`${other.kind} ${other.index}`)}
-            <button onclick={() => showPage(other)} aria-current={other === page ? 'page' : undefined}>
-              {#if other.kind === 'core'}
-                <span class="visually-hidden">Page{' '}</span>{other.index + 1}
+          {#each pages as listed (`${listed.kind} ${listed.index}`)}
+            <button onclick={() => showPage(listed)} aria-current={listed === page ? 'page' : undefined}>
+              {#if listed.kind === 'core'}
+                <span class="visually-hidden">Page{' '}</span>{listed.index + 1}
               {:else}
-                Online{countPages('published') > 1 ? ` ${other.index + 1}` : ''}
+                Online{countPages('published') > 1 ? ` ${listed.index + 1}` : ''}
               {/if}
-              {#if lockOf(other)}<Padlock /><span class="visually-hidden">, locked</span>{/if}
+              {#if lockOf(listed)}<Padlock /><span class="visually-hidden">, locked</span>{/if}
             </button>
           {/each}
         </nav>
@@ -172,12 +172,12 @@
           {#each published.slice(firstOnPage, firstOnPage + PAGE_SIZE) as { result }}
             <li>
               {#if result.ok}
-                <button class="level online" onclick={() => onchoose(result.level)} aria-current={result.level.id === currentLevel?.id ? 'true' : undefined}>
+                <button class="level published" onclick={() => onchoose(result.level)} aria-current={result.level.id === currentLevel?.id ? 'true' : undefined}>
                   <span class="name">{result.level.name}</span>
                   {#if progress.solvedPublished.has(result.level.id)}<span class="solved"><span aria-hidden="true">✓</span> Solved</span>{/if}
                 </button>
               {:else}
-                <div class="level online unavailable"><span class="name">Unavailable</span></div>
+                <div class="level published unavailable"><span class="name">Unavailable</span></div>
               {/if}
             </li>
           {/each}
@@ -288,11 +288,11 @@
     overflow-wrap: anywhere;
   }
   /* These have no number above the name. */
-  .online {
+  .published {
     gap: 8px;
     justify-content: center;
   }
-  .online .name {
+  .published .name {
     flex: none;
   }
   .state {
