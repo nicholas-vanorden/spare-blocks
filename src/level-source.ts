@@ -1,6 +1,6 @@
 import { readLevelIndex } from './core/level-index';
 import { loadLevel, type LoadResult } from './core/load-level';
-import type { CoreIds } from './core/progression';
+import type { LevelIds } from './core/progression';
 
 /** How long to wait for a file, so that one that never arrives doesn't hold up the others. */
 const TIMEOUT_MS = 15_000;
@@ -31,9 +31,9 @@ export function keepLoaded(earlier: readonly LevelEntry[], latest: readonly Leve
   );
 }
 
-/** The ID of each core level, in order, where it loaded. */
-export const levelIds = (core: readonly LevelEntry[]): CoreIds =>
-  core.map(({ result }) => (result.ok ? result.level.id : undefined));
+/** The ID of each level, in order, where it loaded. */
+export const levelIds = (entries: readonly LevelEntry[]): LevelIds =>
+  entries.map(({ result }) => (result.ok ? result.level.id : undefined));
 
 /** Leaves out each published level with the same ID as a core level or an earlier published one. */
 export function withoutRepeats(published: readonly LevelEntry[], core: readonly LevelEntry[]): LevelEntry[] {

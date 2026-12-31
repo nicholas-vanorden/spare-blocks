@@ -11,7 +11,9 @@
     pageOf,
     solvePublishedLevel,
     whatFollows,
+    whatFollowsPublished,
     winCoreLevel,
+    type Page,
     type Win,
     type WinCoins,
   } from './core/progression';
@@ -32,12 +34,13 @@
   let allPublished = $state.raw<LevelEntry[]>([]);
   const published = $derived(withoutRepeats(allPublished, core));
   const coreIds = $derived(levelIds(core));
+  const publishedIds = $derived(levelIds(published));
   /** The level on the Play screen. */
   let currentLevel = $state.raw<Level>();
   let progress = $state.raw(loadProgress());
   const totalCoins = $derived(countCoins(progress));
-  /** The page of core levels that the Levels screen shows first. */
-  let startPage = $state(0);
+  /** The page that the Levels screen shows first. */
+  let startPage = $state.raw<Page>({ kind: 'core', index: 0 });
   let loading = $state(false);
   /** Whether the last attempt to load the levels couldn't get an index. */
   let indexFailed = $state(false);
@@ -45,18 +48,22 @@
   const nothingLoaded = $derived(indexFailed && core.length === 0);
   const someMissing = $derived(indexFailed || [...core, ...published].some(({ result }) => !result.ok));
 
-  // Both compare IDs, because trying again loads every level anew.
+  // These compare IDs, because trying again loads every level anew.
   /** The current level's index among the core levels, or -1 if it isn't one. */
   const coreIndex = $derived(currentLevel ? coreIds.indexOf(currentLevel.id) : -1);
-  /** The level to go to after a win, or the page of core levels to show if there is none. */
-  const next = $derived.by((): { level: Level } | { level?: undefined; page: number } => {
-    if (coreIndex !== -1) {
-      const destination = whatFollows(progress, coreIds, coreIndex);
-      return destination.type === 'level' ? { level: loadedLevel(destination.index)! } : destination;
-    }
-    const levels = published.flatMap(({ result }) => (result.ok ? [result.level] : []));
-    const level = levels[levels.findIndex(({ id }) => id === currentLevel?.id) + 1];
-    return level ? { level } : { page: 0 };
+  /** The current level's index among the published levels, or -1 if it isn't one. */
+  const publishedIndex = $derived(currentLevel ? publishedIds.indexOf(currentLevel.id) : -1);
+  /** The page with the current level, or the first page if there is none. */
+  const currentPage = $derived<Page>(
+    publishedIndex === -1 ? { kind: 'core', index: pageOf(Math.max(coreIndex, 0)) } : { kind: 'published', index: pageOf(publishedIndex) },
+  );
+  /** The level to go to after a win, or the page to show if there is none. */
+  const next = $derived.by((): { level: Level } | { level?: undefined; page: Page } => {
+    if (coreIndex === -1 && publishedIndex === -1) return { page: currentPage };
+    const { kind } = currentPage;
+    const destination = kind === 'core' ? whatFollows(progress, coreIds, coreIndex) : whatFollowsPublished(publishedIds, publishedIndex);
+    if (destination.type === 'levels') return { page: { kind, index: destination.page } };
+    return { level: loadedLevel(kind === 'core' ? core : published, destination.index)! };
   });
 
   onMount(() => void load());
@@ -90,14 +97,14 @@
   function openGame() {
     if (currentLevel || screen === 'levels') return;
     const first = firstToPlay(progress, coreIds);
-    const level = first === undefined ? undefined : loadedLevel(first);
+    const level = first === undefined ? undefined : loadedLevel(core, first);
     if (level) start(level);
     else screen = 'levels';
   }
 
-  /** The core level at an index, if it loaded. */
-  function loadedLevel(index: number): Level | undefined {
-    const result = core[index]?.result;
+  /** The level at an index, if it loaded. */
+  function loadedLevel(entries: readonly LevelEntry[], index: number): Level | undefined {
+    const result = entries[index]?.result;
     return result?.ok ? result.level : undefined;
   }
 
@@ -139,8 +146,8 @@
     void playScreen.focusName();
   }
 
-  /** Shows the page of core levels with the current level, unless given another. */
-  async function showLevels(page = pageOf(Math.max(coreIndex, 0))) {
+  /** Shows the page with the current level, unless given another. */
+  async function showLevels(page = currentPage) {
     startPage = page;
     screen = 'levels';
     await tick();

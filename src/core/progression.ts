@@ -164,8 +164,8 @@ export const isCompleted = (progress: Progress, id: string): boolean => coinsEar
 export const countCoins = ({ coreLevels }: Progress): number =>
   [...coreLevels.values()].reduce((total, { coins }) => total + coins.size, 0);
 
-/** The IDs of the core levels, in order. A level that couldn't be loaded keeps its place, but has no ID. */
-export type CoreIds = readonly (string | undefined)[];
+/** The IDs of the core levels, or of the published ones, in order. A level that couldn't be loaded keeps its place, but has no ID. */
+export type LevelIds = readonly (string | undefined)[];
 
 /** How many levels are on a page. */
 export const PAGE_SIZE = 12;
@@ -174,6 +174,23 @@ const PAGE_COINS = 24;
 
 /** Pages are counted from 0, as levels are by their index. */
 export const pageOf = (index: number): number => Math.floor(index / PAGE_SIZE);
+
+/** A page of core levels or of published ones. Each kind counts its own pages. */
+export interface Page {
+  readonly kind: 'core' | 'published';
+  readonly index: number;
+}
+
+/** Every page, with the published levels after the core ones. */
+export function listPages(coreCount: number, publishedCount: number): Page[] {
+  const pagesOf = (kind: Page['kind'], levels: number) =>
+    Array.from({ length: Math.ceil(levels / PAGE_SIZE) }, (_, index): Page => ({ kind, index }));
+  return [...pagesOf('core', coreCount), ...pagesOf('published', publishedCount)];
+}
+
+/** The chosen page, or the closest to it if it is gone, because trying again can load fewer levels than there were. */
+export const pageToShow = (pages: readonly Page[], chosen: Page): Page | undefined =>
+  pages.findLast(({ kind, index }) => kind === chosen.kind && index <= chosen.index) ?? pages[0];
 
 /** What a player has to do to open a level. */
 export type Lock =
@@ -189,7 +206,7 @@ export function pageLock(progress: Progress, page: number): Lock | undefined {
 }
 
 /** What locks the level at an index, if anything does. */
-export function levelLock(progress: Progress, ids: CoreIds, index: number): Lock | undefined {
+export function levelLock(progress: Progress, ids: LevelIds, index: number): Lock | undefined {
   const hasCoin = (at: number) => coinsEarned(progress, ids[at]!).size > 0;
   if (ids[index] !== undefined && hasCoin(index)) return;
   const locked = pageLock(progress, pageOf(index));
@@ -204,24 +221,33 @@ export const describeLock = (lock: Lock): string =>
     : `Earn ${lock.coinsNeeded} coins to unlock these levels. You have ${lock.coinsEarned}.`;
 
 /** The index of the level that the game opens on: the first open one that isn't completed, if there is one. */
-export function firstToPlay(progress: Progress, ids: CoreIds): number | undefined {
+export function firstToPlay(progress: Progress, ids: LevelIds): number | undefined {
   const index = ids.findIndex((id, i) => id !== undefined && !isCompleted(progress, id) && !levelLock(progress, ids, i));
   return index === -1 ? undefined : index;
 }
 
-/** Where a player goes after winning a core level: to another one, or to a page of the levels. */
+/** Where a player goes after a win: to another level of the same kind, or to a page of them. */
 export type Destination =
   | { readonly type: 'level'; readonly index: number }
   | { readonly type: 'levels'; readonly page: number };
 
 /** Where a player goes after winning the core level at an index. */
-export function whatFollows(progress: Progress, ids: CoreIds, index: number): Destination {
-  const next = ids.findIndex((id, i) => i > index && id !== undefined);
+export function whatFollows(progress: Progress, ids: LevelIds, index: number): Destination {
+  const next = nextLoaded(ids, index);
   if (next === -1) return { type: 'levels', page: pageOf(index) };
   const lock = levelLock(progress, ids, next);
   if (!lock) return { type: 'level', index: next };
   return { type: 'levels', page: pageOf(lock.type === 'page' ? next : index) };
 }
+
+/** Where a player goes after winning the published level at an index. Published levels are never locked. */
+export function whatFollowsPublished(ids: LevelIds, index: number): Destination {
+  const next = nextLoaded(ids, index);
+  return next === -1 ? { type: 'levels', page: pageOf(index) } : { type: 'level', index: next };
+}
+
+/** The index of the first level after this one that loaded, or -1. */
+const nextLoaded = (ids: LevelIds, index: number): number => ids.findIndex((id, i) => i > index && id !== undefined);
 
 /** Combines progress from two places, such as two tabs, keeping the best of both. */
 export function mergeProgress(a: Progress, b: Progress): Progress {

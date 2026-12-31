@@ -115,7 +115,9 @@ The game itself searches only 200,000 positions, so that a hint doesn't take too
 
 ## Publishing a level
 
-Published levels reach players without a new release of the game. They are in a folder at a second address, on any host that serves files. Leave the address out if you have none, and the game has just its core levels.
+Published levels reach players without a new release of the game. They appear on the Levels screen in a section titled "Online", after the pages of core levels. They are always open and have a solved mark instead of coins. The section is hidden if there are none.
+
+They are in a folder at a second address, on any host that serves files. Leave the address out if you have none, and the game has just its core levels.
 
 ### Setting up the address
 
@@ -131,7 +133,7 @@ Published levels reach players without a new release of the game. They are in a 
 
 ### Adding a level
 
-1. Keep a copy of the published folder on your computer. Add the level file to it, and list the file in its `index.json`, which has the same format as `public/levels/index.json`. Players see the published levels in this order, after the core levels.
+1. Keep a copy of the published folder on your computer. Add the level file to it, and list the file in its `index.json`, which has the same format as `public/levels/index.json`. Players see the published levels in this order, 12 to a page, in the section titled "Online".
 2. Check the whole folder, and don't publish until it passes:
 
    ```
@@ -139,7 +141,7 @@ Published levels reach players without a new release of the game. They are in a 
    ```
 
 3. Upload the level file, and then `index.json`, so that the index never lists a file that isn't there yet.
-4. Open the game's Levels screen and check that the level is there.
+4. Open the game's Levels screen, choose "Online" and check that the level is there.
 
 Players get the new level the next time they open or reload the game. If the host keeps its own cached copies, as a content delivery network does, they get it once those expire, so give the folder a short cache time or clear its cache after uploading. If a level doesn't show up, or shows as unavailable, the browser's console says why.
 

@@ -9,11 +9,13 @@ import {
   hintsLeft,
   isCompleted,
   levelLock,
+  listPages,
   makeMove,
   mergeProgress,
   NEW_ATTEMPT,
   NO_PROGRESS,
   pageLock,
+  pageToShow,
   pageOf,
   pause,
   readProgress,
@@ -25,8 +27,10 @@ import {
   timeUsed,
   undoMove,
   whatFollows,
+  whatFollowsPublished,
   winCoreLevel,
   type Coin,
+  type Page,
   type Progress,
 } from './progression.ts';
 import type { Hint } from './solver.ts';
@@ -430,4 +434,32 @@ test.each<[string, Progress, number, readonly (string | undefined)[], ReturnType
   ['the last level’s own page, if later ones are unavailable', firstPage(1), 11, without(12).slice(0, 12), { type: 'levels', page: 0 }],
 ])('a win is followed by %s', (_, progress, number, ids, expected) => {
   expect(whatFollows(progress, ids, number - 1)).toEqual(expected);
+});
+
+test.each<[string, number, readonly (string | undefined)[], ReturnType<typeof whatFollowsPublished>]>([
+  ['the next one', 1, IDS, { type: 'level', index: 1 }],
+  ['the next one that loaded', 1, without(2, 3), { type: 'level', index: 3 }],
+  ['the next one on a later page, however few coins the player has', 12, IDS, { type: 'level', index: 12 }],
+  ['its own page, if it is the last', 24, IDS, { type: 'levels', page: 1 }],
+  ['its own page, if later ones are unavailable', 12, without(13).slice(0, 13), { type: 'levels', page: 0 }],
+])('a win in a published level is followed by %s', (_, number, ids, expected) => {
+  expect(whatFollowsPublished(ids, number - 1)).toEqual(expected);
+});
+
+test.each([
+  ['only core levels', 10, 0, ['core 0']],
+  ['a page of each', 12, 1, ['core 0', 'published 0']],
+  ['several pages of each', 24, 13, ['core 0', 'core 1', 'published 0', 'published 1']],
+  ['only published levels', 0, 12, ['published 0']],
+])('the published levels have their own pages after the core ones: %s', (_, core, published, expected) => {
+  expect(listPages(core, published).map(({ kind, index }) => `${kind} ${index}`)).toEqual(expected);
+});
+
+test.each<[string, number, number, Page, Page | undefined]>([
+  ['the chosen page', 24, 13, { kind: 'published', index: 1 }, { kind: 'published', index: 1 }],
+  ['the last page of its kind, if there are fewer now', 12, 5, { kind: 'published', index: 1 }, { kind: 'published', index: 0 }],
+  ['the first page, if there are none of its kind', 24, 0, { kind: 'published', index: 1 }, { kind: 'core', index: 0 }],
+  ['no page, if there are no levels', 0, 0, { kind: 'core', index: 0 }, undefined],
+])('the Levels screen shows %s', (_, core, published, chosen, expected) => {
+  expect(pageToShow(listPages(core, published), chosen)).toEqual(expected);
 });
