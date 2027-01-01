@@ -1,0 +1,48 @@
+{
+  "formatVersion": 1,
+  "id": "there-and-back",
+  "name": "There and back",
+  "tip": "The switches are on the far side of the ceiling. Think about how you’ll be lying when you come back.",
+  "blocks": 1,
+  "timeLimit": 50,
+  "fewestMoves": 20,
+  "floors": [
+    {
+      "tiles": [
+        { "x": 0, "y": 0, "type": "plain" },
+        { "x": 1, "y": 0, "type": "plain" },
+        { "x": 2, "y": 0, "type": "plain" },
+        { "x": 3, "y": 0, "type": "low-ceiling" },
+        { "x": 4, "y": 0, "type": "plain" },
+        { "x": 5, "y": 0, "type": "plain" },
+        { "x": 6, "y": 0, "type": "plain" },
+        { "x": 8, "y": 0, "type": "plain" },
+        { "x": 0, "y": 1, "type": "plain" },
+        { "x": 1, "y": 1, "type": "switch", "group": "a" },
+        { "x": 2, "y": 1, "type": "switch", "group": "a" },
+        { "x": 3, "y": 1, "type": "low-ceiling" },
+        { "x": 4, "y": 1, "type": "plain" },
+        { "x": 5, "y": 1, "type": "plain" },
+        { "x": 6, "y": 1, "type": "start" },
+        { "x": 8, "y": 1, "type": "plain" },
+        { "x": 0, "y": 2, "type": "plain" },
+        { "x": 1, "y": 2, "type": "plain" },
+        { "x": 2, "y": 2, "type": "plain" },
+        { "x": 3, "y": 2, "type": "low-ceiling" },
+        { "x": 4, "y": 2, "type": "plain" },
+        { "x": 5, "y": 2, "type": "plain" },
+        { "x": 6, "y": 2, "type": "plain" },
+        { "x": 7, "y": 2, "type": "gate", "group": "a" },
+        { "x": 8, "y": 2, "type": "goal", "length": 2 },
+        { "x": 0, "y": 3, "type": "plain" },
+        { "x": 1, "y": 3, "type": "plain" },
+        { "x": 2, "y": 3, "type": "plain" },
+        { "x": 3, "y": 3, "type": "low-ceiling" },
+        { "x": 4, "y": 3, "type": "plain" },
+        { "x": 5, "y": 3, "type": "plain" },
+        { "x": 6, "y": 3, "type": "plain" },
+        { "x": 8, "y": 3, "type": "plain" }
+      ]
+    }
+  ]
+}

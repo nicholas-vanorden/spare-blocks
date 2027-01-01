@@ -1,0 +1,46 @@
+{
+  "formatVersion": 1,
+  "id": "hands-off",
+  "name": "Hands off",
+  "tip": "The pink cube is already holding a switch down. Leave it there until the gate opens, then take it.",
+  "blocks": 1,
+  "timeLimit": 50,
+  "fewestMoves": 18,
+  "floors": [
+    {
+      "tiles": [
+        { "x": 0, "y": 0, "type": "plain" },
+        { "x": 1, "y": 0, "type": "plain" },
+        { "x": 2, "y": 0, "type": "plain" },
+        { "x": 3, "y": 0, "type": "plain" },
+        { "x": 5, "y": 0, "type": "plain" },
+        { "x": 6, "y": 0, "type": "plain" },
+        { "x": 0, "y": 1, "type": "plain" },
+        { "x": 1, "y": 1, "type": "plain" },
+        { "x": 2, "y": 1, "type": "switch", "group": "a" },
+        { "x": 3, "y": 1, "type": "plain" },
+        { "x": 5, "y": 1, "type": "plain" },
+        { "x": 6, "y": 1, "type": "plain" },
+        { "x": 7, "y": 1, "type": "plain" },
+        { "x": 0, "y": 2, "type": "plain" },
+        { "x": 1, "y": 2, "type": "start" },
+        { "x": 2, "y": 2, "type": "plain" },
+        { "x": 3, "y": 2, "type": "switch", "group": "a" },
+        { "x": 4, "y": 2, "type": "gate", "group": "a" },
+        { "x": 5, "y": 2, "type": "plain" },
+        { "x": 6, "y": 2, "type": "plain" },
+        { "x": 7, "y": 2, "type": "goal", "length": 3 },
+        { "x": 0, "y": 3, "type": "plain" },
+        { "x": 1, "y": 3, "type": "plain" },
+        { "x": 2, "y": 3, "type": "plain" },
+        { "x": 3, "y": 3, "type": "plain" },
+        { "x": 5, "y": 3, "type": "plain" },
+        { "x": 6, "y": 3, "type": "plain" },
+        { "x": 7, "y": 3, "type": "plain" }
+      ],
+      "looseCubes": [
+        { "x": 2, "y": 1 }
+      ]
+    }
+  ]
+}
