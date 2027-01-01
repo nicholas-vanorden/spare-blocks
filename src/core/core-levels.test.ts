@@ -1,35 +1,40 @@
-// Shows that four core levels need the mechanic they are built around, which the six original levels don't.
+// Shows that core levels need the mechanic they are built around.
 //
 // The method: take the mechanic away, and have the solver prove that the level can no longer be solved. The solver then
 // searches every position that can be reached without the mechanic, so every solution of the real level must use it. For
-// bridging and sinking, a move that uses the mechanic is refused. For a switch group, its gates never open.
+// a switch group, its gates never open. For any other mechanic, a move that uses it is refused.
 //
 // Refusing moves means wrapping the rules, which other tests shouldn't do. Here it lets the game's own solver give the
 // proof without an option that the game would never use.
 import { afterEach, expect, test, vi } from 'vitest';
 import firstRoll from '../../public/levels/first-roll.json?raw';
 import deepEnd from '../../public/levels/deep-end.json?raw';
+import limbo from '../../public/levels/limbo.json?raw';
+import longReach from '../../public/levels/long-reach.json?raw';
 import lowCeiling from '../../public/levels/low-ceiling.json?raw';
 import mindTheGap from '../../public/levels/mind-the-gap.json?raw';
 import oneByOne from '../../public/levels/one-by-one.json?raw';
+import otherHalf from '../../public/levels/other-half.json?raw';
+import overTheEdge from '../../public/levels/over-the-edge.json?raw';
 import sacrifice from '../../public/levels/sacrifice.json?raw';
+import snowball from '../../public/levels/snowball.json?raw';
 import sticky from '../../public/levels/sticky.json?raw';
 import theBlade from '../../public/levels/the-blade.json?raw';
 import tooTall from '../../public/levels/too-tall.json?raw';
 import twoAtOnce from '../../public/levels/two-at-once.json?raw';
-import { positionKey } from './level.ts';
+import { positionKey, tileAt, type Level } from './level.ts';
 import { loadLevel } from './load-level.ts';
 import { positionsUnder, type Block, type MoveResult, type State } from './rules.ts';
 import { solve } from './solver.ts';
 
-type UsesMechanic = (before: State, result: MoveResult) => boolean;
+type UsesMechanic = (before: State, result: MoveResult, level: Level) => boolean;
 
 const rules = vi.hoisted(() => ({ refusedMechanics: [] as UsesMechanic[] }));
 vi.mock('./rules.ts', async (importActual) => {
   const actual = await importActual<typeof import('./rules.ts')>();
   const move: typeof actual.move = (level, before, chosen) => {
     const result = actual.move(level, before, chosen);
-    return result && rules.refusedMechanics.some((usesMechanic) => usesMechanic(before, result)) ? null : result;
+    return result && rules.refusedMechanics.some((usesMechanic) => usesMechanic(before, result, level)) ? null : result;
   };
   return { ...actual, move };
 });
@@ -69,7 +74,22 @@ const sinksInDeepPit: UsesMechanic = (before, { events }) =>
 const sinksAndSticksUp: UsesMechanic = (_, { state, events }) =>
   events.some((e) => e.type === 'sunk' && elevationsUnder(state, e.block).some((elevation) => elevation > 0));
 
+const growsToFour: UsesMechanic = (_, { state }) => state.block?.length === 4;
+
+const goesUnderCeiling: UsesMechanic = (_, { state }, level) =>
+  !!state.block && positionsUnder(state.block).some(({ x, y }) => tileAt(level, x, y)?.type === 'low-ceiling');
+
+const cutsToTwoOverEmptySpace: UsesMechanic = (_, { state, events }) =>
+  events.some((e) => e.type === 'cut') && events.some((e) => e.type === 'lost') && state.block?.length === 2;
+
+const swaps: UsesMechanic = (_, { events }) => events.some((e) => e.type === 'swapped');
+
 test.each([
+  ['Snowball', 11, snowball],
+  ['Limbo', 12, limbo],
+  ['Over the edge', 14, overTheEdge],
+  ['Other half', 10, otherHalf],
+  ['Long reach', 14, longReach],
   ['Mind the gap', 14, mindTheGap],
   ['Deep end', 18, deepEnd],
   ['Too tall', 24, tooTall],
@@ -79,6 +99,10 @@ test.each([
 });
 
 test.each([
+  ['Snowball', 'growing to four cubes', snowball, growsToFour],
+  ['Limbo', 'going under a low ceiling', limbo, goesUnderCeiling],
+  ['Over the edge', 'cutting the block to two cubes over empty space', overTheEdge, cutsToTwoOverEmptySpace],
+  ['Other half', 'swapping to the other piece', otherHalf, swaps],
   ['Mind the gap', 'bridging a pit', mindTheGap, bridges],
   ['Deep end', 'sinking a block in a pit deeper than one cube', deepEnd, sinksInDeepPit],
   ['Too tall', 'leaving a block that sticks up out of a pit', tooTall, sinksAndSticksUp],
@@ -87,20 +111,34 @@ test.each([
   expect(solve(load(text), LIMIT)).toEqual({ outcome: 'unsolvable' });
 });
 
-/** One by one, with the gates of a group replaced by plain tiles. */
-const withoutGates = (group: string, elevation: number) =>
-  withTiles(oneByOne, (tile) =>
+/** A level file with the gates of a group replaced by plain tiles. */
+const withoutGates = (text: string, group: string, elevation: number) =>
+  withTiles(text, (tile) =>
     tile.type === 'gate' && tile.group === group ? { type: 'plain', group: undefined, elevation } : {},
   );
 
-test.each(['a', 'b'])('One by one can’t be solved without opening the gates of group %s', (group) => {
-  const neverOpen = withoutGates(group, 1); // A raised tile stops a block just as a closed gate does.
+test.each([
+  ['Long reach', 'a', longReach],
+  ['One by one', 'a', oneByOne],
+  ['One by one', 'b', oneByOne],
+])('%s can’t be solved without opening the gates of group %s', (_, group, text) => {
+  const neverOpen = withoutGates(text, group, 1); // A raised tile stops a block just as a closed gate does.
   expect(solve(load(neverOpen), LIMIT)).toEqual({ outcome: 'unsolvable' });
 });
 
 test.each(['a', 'b'])('in One by one, opening the gates of group %s takes extra moves', (group) => {
-  const alwaysOpen = withoutGates(group, 0);
+  const alwaysOpen = withoutGates(oneByOne, group, 0);
   expect(fewestMoves(alwaysOpen)).toBeLessThan(fewestMoves(oneByOne));
+});
+
+test('in Limbo, the ceilings take extra moves', () => {
+  const withoutCeilings = withTiles(limbo, ({ type }) => (type === 'low-ceiling' ? { type: 'plain' } : {}));
+  expect(fewestMoves(withoutCeilings)).toBeLessThan(fewestMoves(limbo));
+});
+
+test('Long reach can’t be solved with a block of two, which is too short to hold both switches down', () => {
+  const file = JSON.parse(withTiles(longReach, ({ type }) => (type === 'goal' ? { length: 2 } : {})));
+  expect(solve(load(JSON.stringify({ ...file, startLength: 2 })), LIMIT)).toEqual({ outcome: 'unsolvable' });
 });
 
 test('in Too tall, the block that sticks up is in the way', () => {
@@ -115,7 +153,7 @@ test.each([
   ['Low ceiling', lowCeiling],
   ['The blade', theBlade],
   ['Two at once', twoAtOnce],
-])('%s needs none of those mechanics', (_, text) => {
+])('%s needs no bridging, sticking up, sinking in a deep pit, or second switch group', (_, text) => {
   rules.refusedMechanics = [bridges, sinksInDeepPit, sinksAndSticksUp];
   expect(solve(load(text), LIMIT).outcome).toBe('solved');
   expect(load(text).switchGroups.size).toBeLessThan(2);
