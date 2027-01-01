@@ -1,0 +1,53 @@
+{
+  "formatVersion": 1,
+  "id": "growth-spurt",
+  "name": "Growth spurt",
+  "tip": "These pits are too wide for your block. A longer one can keep an end out of them.",
+  "blocks": 1,
+  "timeLimit": 50,
+  "fewestMoves": 18,
+  "floors": [
+    {
+      "tiles": [
+        { "x": 0, "y": 0, "type": "plain" },
+        { "x": 1, "y": 0, "type": "plain" },
+        { "x": 2, "y": 0, "type": "plain" },
+        { "x": 3, "y": 0, "type": "plain" },
+        { "x": 4, "y": 0, "type": "plain", "elevation": -1 },
+        { "x": 5, "y": 0, "type": "plain", "elevation": -1 },
+        { "x": 6, "y": 0, "type": "plain" },
+        { "x": 7, "y": 0, "type": "plain" },
+        { "x": 8, "y": 0, "type": "plain" },
+        { "x": 0, "y": 1, "type": "plain" },
+        { "x": 1, "y": 1, "type": "plain" },
+        { "x": 2, "y": 1, "type": "plain" },
+        { "x": 3, "y": 1, "type": "plain" },
+        { "x": 4, "y": 1, "type": "plain", "elevation": -1 },
+        { "x": 5, "y": 1, "type": "plain", "elevation": -1 },
+        { "x": 6, "y": 1, "type": "plain" },
+        { "x": 7, "y": 1, "type": "goal", "length": 3 },
+        { "x": 8, "y": 1, "type": "plain" },
+        { "x": 0, "y": 2, "type": "plain" },
+        { "x": 1, "y": 2, "type": "plain" },
+        { "x": 2, "y": 2, "type": "plain" },
+        { "x": 3, "y": 2, "type": "start" },
+        { "x": 4, "y": 2, "type": "plain", "elevation": -1 },
+        { "x": 5, "y": 2, "type": "plain", "elevation": -1 },
+        { "x": 6, "y": 2, "type": "plain" },
+        { "x": 7, "y": 2, "type": "plain" },
+        { "x": 8, "y": 2, "type": "plain" },
+        { "x": 0, "y": 3, "type": "plain" },
+        { "x": 1, "y": 3, "type": "plain" },
+        { "x": 2, "y": 3, "type": "plain" },
+        { "x": 4, "y": 3, "type": "plain", "elevation": -1 },
+        { "x": 5, "y": 3, "type": "plain", "elevation": -1 },
+        { "x": 6, "y": 3, "type": "plain" },
+        { "x": 7, "y": 3, "type": "plain" },
+        { "x": 8, "y": 3, "type": "plain" }
+      ],
+      "looseCubes": [
+        { "x": 1, "y": 1 }
+      ]
+    }
+  ]
+}

@@ -9,22 +9,27 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import firstRoll from '../../public/levels/first-roll.json?raw';
 import deepEnd from '../../public/levels/deep-end.json?raw';
+import growthSpurt from '../../public/levels/growth-spurt.json?raw';
+import handsOff from '../../public/levels/hands-off.json?raw';
 import limbo from '../../public/levels/limbo.json?raw';
 import longReach from '../../public/levels/long-reach.json?raw';
 import lowCeiling from '../../public/levels/low-ceiling.json?raw';
 import mindTheGap from '../../public/levels/mind-the-gap.json?raw';
+import offcut from '../../public/levels/offcut.json?raw';
 import oneByOne from '../../public/levels/one-by-one.json?raw';
 import otherHalf from '../../public/levels/other-half.json?raw';
 import overTheEdge from '../../public/levels/over-the-edge.json?raw';
+import relay from '../../public/levels/relay.json?raw';
 import sacrifice from '../../public/levels/sacrifice.json?raw';
 import snowball from '../../public/levels/snowball.json?raw';
 import sticky from '../../public/levels/sticky.json?raw';
 import theBlade from '../../public/levels/the-blade.json?raw';
+import thereAndBack from '../../public/levels/there-and-back.json?raw';
 import tooTall from '../../public/levels/too-tall.json?raw';
 import twoAtOnce from '../../public/levels/two-at-once.json?raw';
 import { positionKey, tileAt, type Level } from './level.ts';
 import { loadLevel } from './load-level.ts';
-import { positionsUnder, type Block, type MoveResult, type State } from './rules.ts';
+import { initialState, move, positionsUnder, type Block, type GameEvent, type MoveResult, type State } from './rules.ts';
 import { solve } from './solver.ts';
 
 type UsesMechanic = (before: State, result: MoveResult, level: Level) => boolean;
@@ -63,6 +68,8 @@ function withTiles(text: string, change: (tile: { type: string; group?: string; 
   return JSON.stringify(file);
 }
 
+const has = (events: MoveResult['events'], type: GameEvent['type']): boolean => events.some((e) => e.type === type);
+
 const elevationsUnder = ({ elevations }: State, block: Block) =>
   positionsUnder(block).map(({ x, y }) => elevations[positionKey(x, y)] ?? 0);
 
@@ -80,9 +87,18 @@ const goesUnderCeiling: UsesMechanic = (_, { state }, level) =>
   !!state.block && positionsUnder(state.block).some(({ x, y }) => tileAt(level, x, y)?.type === 'low-ceiling');
 
 const cutsToTwoOverEmptySpace: UsesMechanic = (_, { state, events }) =>
-  events.some((e) => e.type === 'cut') && events.some((e) => e.type === 'lost') && state.block?.length === 2;
+  has(events, 'cut') && has(events, 'lost') && state.block?.length === 2;
 
-const swaps: UsesMechanic = (_, { events }) => events.some((e) => e.type === 'swapped');
+const fillsPitWithCutPiece: UsesMechanic = (_, { events }) =>
+  has(events, 'cut') && has(events, 'sunk');
+
+const attaches: UsesMechanic = (_, { events }) => has(events, 'attached');
+
+const sinks: UsesMechanic = (_, { events }) => has(events, 'sunk');
+
+const attachesAfterOpening: UsesMechanic = ({ openGroups }, { events }) => has(events, 'attached') && openGroups.length > 0;
+
+const swaps: UsesMechanic = (_, { events }) => has(events, 'swapped');
 
 test.each([
   ['Snowball', 11, snowball],
@@ -90,6 +106,11 @@ test.each([
   ['Over the edge', 14, overTheEdge],
   ['Other half', 10, otherHalf],
   ['Long reach', 14, longReach],
+  ['Offcut', 17, offcut],
+  ['Growth spurt', 18, growthSpurt],
+  ['Hands off', 17, handsOff],
+  ['There and back', 20, thereAndBack],
+  ['Relay', 22, relay],
   ['Mind the gap', 14, mindTheGap],
   ['Deep end', 18, deepEnd],
   ['Too tall', 24, tooTall],
@@ -103,6 +124,13 @@ test.each([
   ['Limbo', 'going under a low ceiling', limbo, goesUnderCeiling],
   ['Over the edge', 'cutting the block to two cubes over empty space', overTheEdge, cutsToTwoOverEmptySpace],
   ['Other half', 'swapping to the other piece', otherHalf, swaps],
+  ['Offcut', 'filling a pit with a piece cut off', offcut, fillsPitWithCutPiece],
+  ['Offcut', 'bridging a pit', offcut, bridges],
+  ['Growth spurt', 'attaching a loose cube', growthSpurt, attaches],
+  ['Growth spurt', 'bridging a pit', growthSpurt, bridges],
+  ['Hands off', 'attaching the loose cube after the gate opens', handsOff, attachesAfterOpening],
+  ['There and back', 'going under a low ceiling', thereAndBack, goesUnderCeiling],
+  ['Relay', 'sinking a block', relay, sinks],
   ['Mind the gap', 'bridging a pit', mindTheGap, bridges],
   ['Deep end', 'sinking a block in a pit deeper than one cube', deepEnd, sinksInDeepPit],
   ['Too tall', 'leaving a block that sticks up out of a pit', tooTall, sinksAndSticksUp],
@@ -110,6 +138,9 @@ test.each([
   rules.refusedMechanics = [uses];
   expect(solve(load(text), LIMIT)).toEqual({ outcome: 'unsolvable' });
 });
+
+/** A level file whose goals need this length. */
+const withGoalLength = (text: string, length: number) => withTiles(text, ({ type }) => (type === 'goal' ? { length } : {}));
 
 /** A level file with the gates of a group replaced by plain tiles. */
 const withoutGates = (text: string, group: string, elevation: number) =>
@@ -119,6 +150,9 @@ const withoutGates = (text: string, group: string, elevation: number) =>
 
 test.each([
   ['Long reach', 'a', longReach],
+  ['Hands off', 'a', handsOff],
+  ['There and back', 'a', thereAndBack],
+  ['Relay', 'a', relay],
   ['One by one', 'a', oneByOne],
   ['One by one', 'b', oneByOne],
 ])('%s can’t be solved without opening the gates of group %s', (_, group, text) => {
@@ -126,18 +160,42 @@ test.each([
   expect(solve(load(neverOpen), LIMIT)).toEqual({ outcome: 'unsolvable' });
 });
 
-test.each(['a', 'b'])('in One by one, opening the gates of group %s takes extra moves', (group) => {
-  const alwaysOpen = withoutGates(oneByOne, group, 0);
-  expect(fewestMoves(alwaysOpen)).toBeLessThan(fewestMoves(oneByOne));
+test.each([
+  ['Long reach', 'a', longReach],
+  ['Hands off', 'a', handsOff],
+  ['There and back', 'a', thereAndBack],
+  ['Relay', 'a', relay],
+  ['One by one', 'a', oneByOne],
+  ['One by one', 'b', oneByOne],
+])('in %s, opening the gates of group %s takes extra moves', (_, group, text) => {
+  const alwaysOpen = withoutGates(text, group, 0);
+  expect(fewestMoves(alwaysOpen)).toBeLessThan(fewestMoves(text));
 });
 
-test('in Limbo, the ceilings take extra moves', () => {
-  const withoutCeilings = withTiles(limbo, ({ type }) => (type === 'low-ceiling' ? { type: 'plain' } : {}));
-  expect(fewestMoves(withoutCeilings)).toBeLessThan(fewestMoves(limbo));
+test('in Hands off, the loose cube can be taken too early', () => {
+  const level = load(handsOff);
+  const afterRight = move(level, initialState(level), 'R')!.state;
+  const tooEarly = move(level, afterRight, 'D')!.state;
+  expect(tooEarly.block?.length).toBe(3);
+  expect(tooEarly.openGroups).toEqual([]);
+  expect(solve(level, LIMIT, tooEarly)).toEqual({ outcome: 'unsolvable' });
+});
+
+test.each([
+  ['Limbo', limbo],
+  ['There and back', thereAndBack],
+])('in %s, the ceilings take extra moves', (_, text) => {
+  const withoutCeilings = withTiles(text, ({ type }) => (type === 'low-ceiling' ? { type: 'plain' } : {}));
+  expect(fewestMoves(withoutCeilings)).toBeLessThan(fewestMoves(text));
+});
+
+test('in Growth spurt, a block of two can’t get across the pits', () => {
+  rules.refusedMechanics = [attaches];
+  expect(solve(load(withGoalLength(growthSpurt, 2)), LIMIT)).toEqual({ outcome: 'unsolvable' });
 });
 
 test('Long reach can’t be solved with a block of two, which is too short to hold both switches down', () => {
-  const file = JSON.parse(withTiles(longReach, ({ type }) => (type === 'goal' ? { length: 2 } : {})));
+  const file = JSON.parse(withGoalLength(longReach, 2));
   expect(solve(load(JSON.stringify({ ...file, startLength: 2 })), LIMIT)).toEqual({ outcome: 'unsolvable' });
 });
 
